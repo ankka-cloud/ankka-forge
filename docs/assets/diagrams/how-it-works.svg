@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" aria-labelledby="title desc">
+  <title id="title">How ankka-forge builds an application</title>
+  <desc id="desc">A builder, a person with no terminal and no code, tells the forge core what the system is for, in conversation. The core runs in an ankka project on your cluster, installed once by an operator, and the agent cannot change it. Inside the core, the Conversation answers the purpose with a proposal: the operations, what is left out, and the acceptance checks. When the builder confirms, the Builder agent writes code and tests into a GitHub repository, which holds the application's source and is written only by the forge. On every commit a workflow run tests the attempt and builds its image. The change, a durable workflow in the core, deploys that image to the proving copy, a second deployment of the application with data of its own, and runs the acceptance checks there; a failure goes back to the Builder agent. A proven version replaces the running application, one ankka service at its own address, which application users call without ever meeting the forge. Nothing is written or deployed until a proposal is confirmed, no version reaches people unproven, and the core runs none of the code the agent writes.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .ink { fill: #1f2328; }
+    .muted { fill: #59636e; }
+    .box { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1.2; }
+    .inner { fill: #ffffff; stroke: #c2410c; stroke-width: 1; }
+    .hot { fill: #fff4ec; stroke: #c2410c; stroke-width: 1.5; }
+    .ns { fill: none; stroke: #8c959f; stroke-width: 1.2; stroke-dasharray: 5 4; }
+    .line { stroke: #1f2328; stroke-width: 1.4; fill: none; }
+    .dash { stroke: #59636e; stroke-width: 1.3; fill: none; stroke-dasharray: 4 3; }
+    .head { fill: #1f2328; }
+    .headmuted { fill: #59636e; }
+    text { font-size: 13px; }
+    .title { font-size: 14px; font-weight: 600; }
+    .small { font-size: 11.5px; }
+    .label { font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; }
+      .ink { fill: #e6edf3; }
+      .muted { fill: #9198a1; }
+      .box { fill: #161b22; stroke: #3d444d; }
+      .inner { fill: #0d1117; stroke: #ff8a4c; }
+      .hot { fill: #2a1a10; stroke: #ff8a4c; }
+      .ns { stroke: #656c76; }
+      .line { stroke: #e6edf3; }
+      .dash { stroke: #9198a1; }
+      .head { fill: #e6edf3; }
+      .headmuted { fill: #9198a1; }
+    }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="head"/>
+    </marker>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="headmuted"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1200" height="640" rx="12"/>
+
+  <!-- The builder, who says what the system is for -->
+  <rect class="box" x="24" y="120" width="180" height="140" rx="8"/>
+  <text class="title ink" x="114" y="150" text-anchor="middle">A builder</text>
+  <text class="small muted" x="114" y="170" text-anchor="middle">no terminal, no code</text>
+  <text class="small muted" x="114" y="200" text-anchor="middle">says what the system</text>
+  <text class="small muted" x="114" y="216" text-anchor="middle">is for, in conversation</text>
+
+  <!-- The people who use what was built -->
+  <rect class="box" x="24" y="470" width="180" height="92" rx="8"/>
+  <text class="title ink" x="114" y="500" text-anchor="middle">Application users</text>
+  <text class="small muted" x="114" y="520" text-anchor="middle">call the application;</text>
+  <text class="small muted" x="114" y="536" text-anchor="middle">they never meet the forge</text>
+
+  <!-- The ankka project -->
+  <rect class="ns" x="290" y="40" width="540" height="540" rx="10"/>
+  <text class="small muted" x="302" y="60">an ankka project, on your cluster</text>
+
+  <!-- The core -->
+  <rect class="hot" x="310" y="76" width="500" height="196" rx="8"/>
+  <text class="title ink" x="560" y="102" text-anchor="middle">The forge core</text>
+  <text class="small muted" x="560" y="120" text-anchor="middle">installed once by an operator; the agent cannot change it</text>
+
+  <rect class="inner" x="326" y="138" width="148" height="118" rx="6"/>
+  <text class="title ink" x="400" y="164" text-anchor="middle">Conversation</text>
+  <text class="small muted" x="400" y="186" text-anchor="middle">turns a purpose into</text>
+  <text class="small muted" x="400" y="202" text-anchor="middle">a proposal: operations,</text>
+  <text class="small muted" x="400" y="218" text-anchor="middle">what is left out,</text>
+  <text class="small muted" x="400" y="234" text-anchor="middle">acceptance checks</text>
+
+  <rect class="inner" x="486" y="138" width="148" height="118" rx="6"/>
+  <text class="title ink" x="560" y="164" text-anchor="middle">The change</text>
+  <text class="small muted" x="560" y="186" text-anchor="middle">a durable workflow:</text>
+  <text class="small muted" x="560" y="202" text-anchor="middle">check, prove, replace,</text>
+  <text class="small muted" x="560" y="218" text-anchor="middle">and put back what</text>
+  <text class="small muted" x="560" y="234" text-anchor="middle">does not hold</text>
+
+  <rect class="inner" x="646" y="138" width="148" height="118" rx="6"/>
+  <text class="title ink" x="720" y="164" text-anchor="middle">Builder agent</text>
+  <text class="small muted" x="720" y="186" text-anchor="middle">writes the service's</text>
+  <text class="small muted" x="720" y="202" text-anchor="middle">code and tests, and</text>
+  <text class="small muted" x="720" y="218" text-anchor="middle">corrects them when</text>
+  <text class="small muted" x="720" y="234" text-anchor="middle">a check fails</text>
+
+  <!-- The proving copy and the application -->
+  <rect class="box" x="570" y="338" width="240" height="92" rx="8"/>
+  <text class="title ink" x="690" y="366" text-anchor="middle">Proving copy</text>
+  <text class="small muted" x="690" y="386" text-anchor="middle">every version is checked here first,</text>
+  <text class="small muted" x="690" y="402" text-anchor="middle">on data of its own</text>
+
+  <rect class="box" x="310" y="478" width="500" height="84" rx="8"/>
+  <text class="title ink" x="560" y="506" text-anchor="middle">The application</text>
+  <text class="small muted" x="560" y="526" text-anchor="middle">an ankka service written for the purpose: the version people use,</text>
+  <text class="small muted" x="560" y="542" text-anchor="middle">at its own address</text>
+
+  <text class="small muted" x="322" y="358">Nothing is written or deployed</text>
+  <text class="small muted" x="322" y="374">until a proposal is confirmed.</text>
+  <text class="small muted" x="322" y="402">No version reaches people</text>
+  <text class="small muted" x="322" y="418">unproven.</text>
+
+  <!-- GitHub -->
+  <rect class="box" x="890" y="120" width="286" height="110" rx="8"/>
+  <text class="title ink" x="1033" y="148" text-anchor="middle">GitHub repository</text>
+  <text class="small muted" x="1033" y="168" text-anchor="middle">the application's source, written only</text>
+  <text class="small muted" x="1033" y="184" text-anchor="middle">by the forge; main is always</text>
+  <text class="small muted" x="1033" y="200" text-anchor="middle">the running version</text>
+
+  <rect class="box" x="890" y="338" width="286" height="92" rx="8"/>
+  <text class="title ink" x="1033" y="366" text-anchor="middle">Workflow run</text>
+  <text class="small muted" x="1033" y="386" text-anchor="middle">tests every attempt</text>
+  <text class="small muted" x="1033" y="402" text-anchor="middle">and builds its image</text>
+
+  <!-- 1 to 3: the conversation -->
+  <line class="line" x1="204" y1="160" x2="324" y2="160" marker-end="url(#a)"/>
+  <text class="small ink" x="247" y="152" text-anchor="middle">1 purpose</text>
+  <line class="line" x1="326" y1="196" x2="206" y2="196" marker-end="url(#a)"/>
+  <text class="small ink" x="247" y="188" text-anchor="middle">2 proposal</text>
+  <line class="line" x1="204" y1="232" x2="324" y2="232" marker-end="url(#a)"/>
+  <text class="small ink" x="247" y="224" text-anchor="middle">3 confirm</text>
+
+  <!-- 4: the agent writes -->
+  <line class="line" x1="794" y1="176" x2="888" y2="176" marker-end="url(#a)"/>
+  <text class="small ink" x="861" y="168" text-anchor="middle">4 code</text>
+
+  <!-- 5: every commit is tested and built -->
+  <line class="line" x1="1033" y1="230" x2="1033" y2="336" marker-end="url(#a)"/>
+  <text class="small ink" x="1041" y="288">5 every commit</text>
+
+  <!-- 6: the image is deployed to the proving copy and checked -->
+  <line class="line" x1="890" y1="384" x2="812" y2="384" marker-end="url(#a)"/>
+  <text class="small ink" x="861" y="376" text-anchor="middle">6 image</text>
+  <line class="line" x1="600" y1="256" x2="600" y2="336" marker-end="url(#a)"/>
+  <text class="small ink" x="592" y="302" text-anchor="end">deploys it, runs the checks</text>
+
+  <!-- a failure goes back to the agent -->
+  <line class="dash" x1="700" y1="338" x2="700" y2="258" marker-end="url(#m)"/>
+  <text class="small muted" x="708" y="302">a failure goes back</text>
+
+  <!-- 7: the proven version replaces the running one -->
+  <line class="line" x1="690" y1="430" x2="690" y2="476" marker-end="url(#a)"/>
+  <text class="small ink" x="698" y="458">7 proven: replaces</text>
+
+  <!-- people use it -->
+  <line class="line" x1="204" y1="516" x2="308" y2="516" marker-end="url(#a)"/>
+  <text class="small ink" x="247" y="508" text-anchor="middle">call</text>
+
+  <text class="small muted" x="600" y="612" text-anchor="middle">The agent can change the application and nothing else. The core runs none of the code it writes.</text>
+</svg>
