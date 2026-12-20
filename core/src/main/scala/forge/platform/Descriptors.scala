@@ -13,7 +13,7 @@ import forge.Config
  */
 object Descriptors:
 
-  /** The protocol the template's SDK speaks (ankka 0.21.0). */
+  /** The protocol the template's SDK speaks (ankka 0.22.0). */
   val Protocol = "1.24"
 
   enum Target:

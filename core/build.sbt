@@ -4,7 +4,7 @@
 // The ankka release this build depends on. The application's template (../application-template)
 // and the agent's guidance (src/main/resources/guidance) are taken from the same release; upgrading
 // is changing this and re-running tools/render-template.sh and tools/fetch-guidance.sh.
-val ankkaVersion = "0.21.0"
+val ankkaVersion = "0.22.0"
 
 lazy val root = project
   .in(file("."))

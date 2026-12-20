@@ -103,7 +103,7 @@ deployed service.
 ```json
 {
   "template": "1",
-  "sdk": "0.21.0",
+  "sdk": "0.22.0",
   "routes": [ { "method": "GET", "path": "/items/{id}", "streaming": false, "changes": false } ],
   "components": [ { "id": "item", "kind": "event-sourced-entity" } ],
   "topics": { "consumes": ["proving.3.deliveries"], "produces": ["proving.3.shipments"] }

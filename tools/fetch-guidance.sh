@@ -13,7 +13,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-version="${1:-0.21.0}"
+version="${1:-0.22.0}"
 tag="ankka-v$version"
 out="$root/core/src/main/resources/guidance"
 work="$root/target/guidance-src"
