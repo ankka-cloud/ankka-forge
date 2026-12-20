@@ -40,9 +40,12 @@ skill holds what differs.
 5. **Calls are awaited, typed from the handler table.** `await this.client.of(ShoppingCartEntity,
    id).call(ShoppingCartEntity.handlers.addItem).invoke(item)` takes the wire name and shapes from the
    declaration; `forEventSourcedEntity("shopping-cart", id).call("add-item", LineItem, Done)` is the form
-   by name. `forKeyValueEntity`, `forWorkflow`, `forAgent(...).call(...).stream(input)`, `views.get(viewId,
+   by name. `forKeyValueEntity`, `forWorkflow` (and `of(Workflow, id).awaitEnd(ms)`, `.awaitEndParts(ms)`
+   with `awaitPartJson` for an `sse` route, `.call(handler).thenAwaitEnd(ms).invoke(input)`),
+   `forAgent(...).call(...).stream(input)`, `views.get(viewId,
    key, Row)`, `views.all`, `timers.schedule(id, Duration, { component: Cls, handler: Cls.actions.x },
-   input)`, `timers.cancel`. A refusal rejects with `CommandError` carrying `code`. Inside an endpoint
+   input)`, `timers.scheduleRecurring(id, delay, period, { component: Cls, handler: Cls.actions.x }, input)`,
+   `timers.cancel`. A refusal rejects with `CommandError` carrying `code`. Inside an endpoint
    `this.client` is already scoped to the request's trace.
 6. **Endpoints declare `acl` and their routes' shapes.** `static readonly acl = Acl.allowAll |
    Acl.denyAll | Acl.authenticated` is required (it does not compile without). `post("/{cartId}/items",
@@ -55,7 +58,8 @@ skill holds what differs.
    maxRetries: 1, failoverTo: "compensate" } } } })`. A step that *throws* is retried and failed over; a
    step that returns `thenFail()` ends the workflow. An agent's plan names tools and guardrails by wire
    name (`.tools("lookup")`); `memory(false)` for one-shot; the model is configured on the sidecar
-   (`ANTHROPIC_API_KEY`, `ANKKA_MODEL_NAME`, `ANKKA_MODEL_SCRIPT`) and the process never sees the key.
+   (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `ANKKA_MODEL_<NAME>_*`, `ANKKA_MODEL_DEFAULT`,
+   `ANKKA_MODEL_SCRIPT`), `withModel(name)` names one, and the process never sees a key.
 8. **Test with the kits, on any runner.** `EventSourcedTestKit.of(Cls, id)`, `KeyValueTestKit`,
    `WorkflowTestKit` (`call`, `runStep`, `runUntilEnd`, `resume`), `ViewTestKit`, `ConsumerTestKit`,
    `TimedActionTestKit`, `AgentTestKit.of(Cls, session, new ScriptedModel().expectToolCall(...).expectText(...))`,
@@ -69,9 +73,26 @@ skill holds what differs.
    sidecar on 9011, both loopback.
 10. **Deploy as a process-hosted service.** The descriptor sets `hosting: "process"` and `protocol: "1.0"`;
     the image holds only your process (`node:24-slim`, `node main.ts`); the platform adds the sidecar.
-    `ANTHROPIC_*`, `ANKKA_MODEL_*` and `ANKKA_DB_*` go to the sidecar, everything else to the process.
-11. **The process holds no durable state.** It may restart freely; the sidecar re-opens entities when it
+    `ANTHROPIC_*`, `OPENAI_*`, `ANKKA_MODEL_*` and `ANKKA_DB_*` go to the sidecar, everything else to the process.
+11. **Several messages are one effect, and a graph is published by a graph consumer.** A consumer returns
+    `this.effects.produceAll([{ payload, key: "k" }, …])` to publish several messages for one change, each
+    under its own record key if it names one. To publish entities as a graph, extend `GraphConsumer<M>`
+    (`componentId`, `source`, `message`, `producesTo`; no `out`) and return
+    `this.effects.publish([this.graph.node(id, { labels, properties }), this.graph.edge(id, { type, from, to }), …])`.
+    Each element is its whole state; the SDK writes the delta's JSON, its `node:<id>`/`edge:<id>` key and
+    its version (`this.sequenceNumber`, or `version` when stated). An integral `number` property must be a
+    safe integer; larger integers are `bigint`. Tombstones come from `onDelete`. A fault throws
+    `GraphError`. Test with `GraphConsumerTestKit.of(Cls)`.
+12. **The process holds no durable state.** It may restart freely; the sidecar re-opens entities when it
     returns. Do not cache state across commands.
+13. **A replicated entity** is `static readonly replicated = true`; its effects are
+    `this.effects.handOverTo(name)`, `replicateTo(name)` and `stopReplicatingTo(name)`, alone or after
+    `persist`. A handler reads `this.context.installation` and `this.context.isHome`; `applyEvent` takes an
+    optional third argument, an `EventContext` (`installation`, `isLocal`, `sequence`), so a two-argument
+    `applyEvent` still compiles. A consumer reads `this.installation` and `this.localOrigin`, and
+    `static readonly mirroredChanges = true` makes one that publishes do so at every installation. Test a
+    follower with `EventSourcedTestKit.of(Cls, id, client, { kind: "follower", home, installation })` and
+    `kit.replay(events, writtenAt)`. It needs a runtime speaking protocol 1.19.
 
 ## Development loop
 
@@ -89,6 +110,21 @@ service and `references/reference/typescript-sdk.md` for the map of every class,
 - A test parsing a `s.string` reply as JSON, or posting a string body as a JSON string.
 - Transitioning to a step name that is not in `steps`, or `settings` naming one.
 - Reading `this.sessionId` inside a tool after the plan; it is captured on the agent instance the tool runs on.
+- A graph delta built by hand: JSON, a `node:`/`edge:` key or a version written in the handler. Return
+  elements from a graph consumer's builder; it writes all three.
+- A record key set on a delta, or a delta published through an ordinary consumer's `produce`.
+- A graph consumer that publishes an element another entity owns (a cart publishing the `product` node).
+  Publish the edge; the owning entity publishes the node.
+- An element built from a thin event, carrying only what changed. An element is its whole state: build it
+  from an event that carries it, or read the entity through the client.
+- A graph consumer over a topic with no version stated on its elements: a topic has no sequence number.
+- Expecting ankka to create the delta topic or make it compacted. Declare it in the ankka-flow pipeline
+  that reads it, and deploy that pipeline first.
+
+## Calling another service
+
+`this.services.service("name")` calls another service as this one, through the sidecar, which holds the
+certificate; the entity classes and a view have none. See `references/build/calling-services.md`.
 
 ## Reference files
 
@@ -100,12 +136,15 @@ Open the one a task needs; each is one topic and stands alone.
 
 ### Concepts
 
-- `references/concepts/polyglot.md` — How ankka hosts a service in Python, TypeScript or Rust — the runtime runs beside a process as a sidecar or loads a WebAssembly module, owning everything durable while the service's code decides.
+- `references/concepts/polyglot.md` — How ankka hosts a service in Java, Kotlin, Python, TypeScript, Go or Rust — in its own JVM, beside a process as a sidecar, or as a WebAssembly module — with the runtime owning everything durable.
 
 ### Build
 
+- `references/build/object-storage.md` — Keep photos, documents and exports in a service's buckets — put, get, list, stat and delete by name, sign a URL a browser uploads or downloads with, give a public address, and run the same code with no object store.
+- `references/build/calling-services.md` — Call another service's routes as your own service — from an endpoint, a workflow step, a consumer, a timed action or an agent's tool, in any of the six languages — so that service's access rules can admit yours by name.
+- `references/build/graph.md` — Publish a service's entities as nodes and edges with a graph consumer, which writes versioned graph deltas to a topic for a graph database to follow, with no key, version or JSON written by hand.
 - `references/build/serialization.md` — How ankka encodes state, events, arguments and messages as JSON under a named manifest, what the JSON looks like in every language, and how to change a stored type without breaking a journal.
-- `references/build/testing.md` — Test ankka components at two levels in Scala, Python and TypeScript — unit test kits that run a component with nothing else, and integration test kits that run the whole service against a real database — with scripted models for agents.
+- `references/build/testing.md` — Test ankka components at two levels in every language, with unit test kits that run one component and nothing else, integration test kits that run the whole service against a real database, and scripted models.
 
 ### Run and deploy
 

@@ -150,14 +150,19 @@ object BuilderTools:
       content.fold(s"staged the deletion of '$path'")(c => s"staged '$path' (${c.length} characters)")
     catch case e: CommandError => s"refused: ${e.getMessage}"
 
-  /** Asks the workflow by key, then waits for the answer, reading its query every two seconds. */
+  /**
+   * Asks the workflow by key, then waits for the answer, reading its query every two seconds. A
+   * request the workflow no longer holds is asked for again: a step that was running when it was
+   * accepted may have written the state it started with over it, and asking by key is harmless.
+   */
   private def ask(client: ComponentClient, changeId: String, key: String, kind: String, message: Option[String]): String =
     val wf = client.forWorkflow(EntityId(changeId))
     log.info(s"$changeId: $kind requested ($key)")
-    var r  = wf.call(ChangeWorkflow.request).invoke(RequestTool(key, kind, message))
+    def request() = wf.call(ChangeWorkflow.request).invoke(RequestTool(key, kind, message))
+    var r = request()
     while r.status != ToolRequest.Done do
       Thread.sleep(Wiring.current.pace.toolPoll.toMillis)
-      r = wf.call(ChangeWorkflow.requestStatus).invoke(key).getOrElse(r)
+      r = wf.call(ChangeWorkflow.requestStatus).invoke(key).getOrElse(request())
     log.info(s"$changeId: $kind answered (${if r.passed then "passed" else "not passed"})")
     r.text
 

@@ -1,5 +1,5 @@
 // Endpoints that each break one rule the guard enforces. PROTECTED: part of the forge's template.
-import { Acl, Consumer, Endpoint, get, jsonCodec, s } from "ankka"
+import { Acl, Consumer, Endpoint, StartFrom, get, jsonCodec, s } from "ankka"
 import { api } from "../../access.ts"
 import { topic } from "../../topics.ts"
 
@@ -40,6 +40,7 @@ const Message = s.record("Message", { id: s.string })
 export class PlainTopic extends Consumer<{ id: string }, { id: string }> {
   static readonly componentId = "plain-topic"
   static readonly topic = "shipments"
+  static readonly startFrom = StartFrom.earliest
   static readonly message = jsonCodec(Message, "message")
   onMessage() {
     return this.effects.done()
@@ -49,6 +50,7 @@ export class PlainTopic extends Consumer<{ id: string }, { id: string }> {
 export class NamedTopic extends Consumer<{ id: string }, { id: string }> {
   static readonly componentId = "named-topic"
   static readonly topic = topic("deliveries")
+  static readonly startFrom = StartFrom.earliest
   static readonly message = jsonCodec(Message, "message")
   onMessage() {
     return this.effects.done()

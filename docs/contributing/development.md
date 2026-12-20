@@ -61,9 +61,8 @@ everything outside it, and with a scripted model:
 Each fake can hold a call, so a test can restart the core (`restartService()`) at any chosen point and
 check that nothing outside happened twice. `RestartSuite` does that for every stage of a change.
 
-The scripted model never sends tool arguments the way the real provider does. Anything that depends on
-the provider's wire format, such as `AnthropicModelSuite` for tool-call arguments, is tested by parsing
-the SDK's own types.
+The scripted model never sends tool arguments the way the real provider does. The provider is the
+platform's, and its wire format is tested there.
 
 ## Rules a change to the core keeps
 

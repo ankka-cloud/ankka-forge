@@ -1,6 +1,6 @@
 ---
 name: ankka-agents
-description: Design, write, change or test an ankka agent in Scala, Python, TypeScript or Rust — the effect that describes one model interaction (system and user messages, withContext, tools, guardrails, memory, model), FunctionTool design, session ids and shared sessions, MemoryProvider and compaction, structured replies with thenReplyAs, streaming over SSE, AnthropicProvider settings, TestModelProvider scripts, several agents coordinated from a workflow, and autonomous agents — tasks with typed results, rules and iteration budgets, instances that are assigned, suspended and terminated, notifications, and the at-least-once tools a resumed task runs. Use when the task names an agent, a tool, a session, a guardrail, a model, a prompt, an LLM or Claude, multi-agent orchestration, streaming tokens, an autonomous agent, a task, or a background job for a model.
+description: Design, write, change or test an ankka agent in Scala, Java, Kotlin, Python, TypeScript, Go or Rust — the effect for one model interaction (messages, withContext, tools, guardrails, memory, model), FunctionTool design, sessions, MemoryProvider and compaction, thenReplyAs, streaming over SSE, model providers, TestModelProvider scripts, judgments (typed questions answered by a System One model such as Jev, judged guardrails), agents coordinated from a workflow, autonomous agents (tasks with typed results, rules and budgets, instances, notifications, at-least-once tools), and blueprints (workers and steps as data the platform runs, every pattern, runs, schedules, following runs). Use when the task names an agent, a tool, a session, a guardrail, a model, a prompt, an LLM, Claude or OpenAI, a judgment, a classification, Jev or TypeSafe, multi-agent orchestration, streaming, an autonomous agent, a task, a background job for a model, a blueprint, fan-out, map-reduce or critique, a scheduled run, or reasoning.
 ---
 
 # ankka agents
@@ -9,13 +9,15 @@ An agent's handler describes one interaction as an effect (instructions, the mes
 which memory, which model) and returns it. The runtime runs the loop: calls the model, runs the tools it
 asks for, feeds results back until it answers, applies guardrails, writes the session and counts tokens.
 An agent is addressed by a **session id**, one request per session at a time. In Python the loop runs in
-the sidecar, which calls back into the process only to run a tool or a guardrail.
+the sidecar, which calls back into the process only to run a tool or a guardrail. A Scala handler can
+instead ask for a **judgment** — typed questions about a state answered by a System One model, with the
+probabilities behind each answer — for a decision whose answer is one of a known set.
 
 ## Rules
 
 1. **Decide whether an agent is right before writing one.** A decision that needs a model is an agent; a
    fixed sequence is a workflow whose steps call agents; a rule about one thing is an entity the agent's
-   tool calls. An agent handler cannot pause, wait for a person, or run for hours. Work through
+   tool calls. A tool can wait for a person's approval, but an agent handler cannot run for hours. Work through
    `references/concepts/designing-agents.md` for a new agent.
 2. **`withContext` for anything retrieved, `userMessage` for what the user said.** Memory records the
    user's turn only, so retrieved documents and entity state do not fill the next turn's history. An
@@ -46,11 +48,15 @@ the sidecar, which calls back into the process only to run a tool or a guardrail
    givens); the schema is not sent, so describe it in the system message. The reply type also needs a
    `Serializer` because it crosses the wire to the caller. A reply that does not decode fails naming `T`.
 9. **Register the runtime pieces.** `AgentRuntime.withDefaultModel(AnthropicProvider.fromEnv(), timeout)`
+   (or `OpenAiProvider.fromEnv()`, or `ModelProviders.named(name, preset = ..., model = ...)` for any
+   server speaking either protocol, a local one included)
    plus `AgentRuntime.descriptors` (the session memory entity); with compaction, `agents.descriptors` and
    a `ProjectionRuntime`, because the compactor is a consumer over session events. Streaming handlers are
    registered with `stream`, not `command`, and consumed with `.stream(...)`.
 10. **Model choice is per interaction.** `effects.model(provider)` overrides the service default in that
-    handler; there is no per-agent default. `effort` is the lever on Claude models, not temperature. The
+    handler; there is no per-agent default. Several providers may serve one service, each under the name
+    it was built with, and a session continues across them. `effort` is the lever on Claude and OpenAI
+    reasoning models, not temperature; a setting an endpoint refuses is withheld. The
     model timeout (two minutes by default) applies to each round trip, so bound the whole with
     `maxToolCallSteps` (100 by default; lower it for short tasks). A caller's `invoke` waits only the
     10-second ask timeout: await agent calls with an explicit, longer timeout and match the step timeout.
@@ -63,6 +69,27 @@ the sidecar, which calls back into the process only to run a tool or a guardrail
     validates, all on the workflow's id as the session, a summariser filtered to the specialists' roles.
     A person in the loop is an agent that proposes (`thenReplyAs`) and a workflow that pauses and applies
     on a command.
+13. **A decision with a bounded answer is a judgment, not a text model call.** Which team, how severe,
+    whether a refund is asked for: declare `Question.choice`/`score`/`yesNo` values with wire ids on the
+    companion, return `effects.judgment.state(...).question(...).thenReply()` (or `thenReply(f)` to
+    reply with your own type), and read answers through the questions. It reads and writes no session
+    history, and one handler cannot judge and then call the text model — do that as two calls. Configure
+    `AgentRuntime....withJudgments(JevProvider.fromEnv())` (`TYPESAFE_API_KEY`). A check too fuzzy for a
+    pattern is a `Guardrail.judged(name).onInput(Refuse.ifYes(q, atLeast = 0.7))`, placed after the
+    free deterministic guardrails; a check it could not make is `Unavailable`, never `Forbidden`. Test
+    with `TestJudgmentProvider` — `expect` per judgment, `always` for a guardrail's questions.
+
+## A session about a person
+
+- **Start every session, autonomous instance or task about a person with that person's data subject**:
+  `forAgent(SessionId(id), subject = Some(DataSubject("player/8c1f")))`, `forAutonomousAgent(A, id,
+  subject = ...)`, a task's `.withSubject(...)` in Scala; `subject=` in Python. What it keeps is then
+  encrypted under the subject's key. The subject is fixed by the first call. Such a session is
+  compacted like any other, and its summary is kept sealed too.
+- After an erasure the conversation reads as empty, the model is told so at the next turn, a new turn is
+  answered and not recorded, and an instance with the subject is terminated.
+- A session started with no data subject can never be erased, and what was sent to a model provider is
+  beyond any erasure.
 
 ## Streaming
 
@@ -75,10 +102,13 @@ the stream with a `CommandError`.
 ## Python differences
 
 Tools and guardrails are class attributes named in the effect (`tools("forecast")`); `memory(False)` is
-the memory-less case; `with_model(name)` chooses among the sidecar's configured models only
-(`anthropic`, `scripted`); `then_reply_json()` decodes by the handler's reply type; compaction is not yet
-configurable. The model is configured on the sidecar through the descriptor's `env`: `ANTHROPIC_API_KEY`,
-`ANKKA_MODEL_NAME`, or `ANKKA_MODEL_SCRIPT` for tests. The process never holds the key.
+the memory-less case; `with_model(name)` chooses among the sidecar's configured providers only, by the
+name the service gave each; `then_reply_json()` decodes by the handler's reply type; compaction is not yet
+configurable. Providers are configured on the sidecar through the descriptor's `env`: `ANTHROPIC_API_KEY`
+(with `ANKKA_MODEL_NAME`) for `anthropic`, `OPENAI_API_KEY` for `openai`,
+`ANKKA_MODEL_<NAME>_{PROTOCOL,URL,MODEL,KEY,SHAPE,PRESET}` for any other, `ANKKA_MODEL_DEFAULT` when there
+are several, or `ANKKA_MODEL_SCRIPT` for tests. A bad configuration stops the sidecar at start naming the
+variable. The process never holds a key.
 
 ## TypeScript differences
 
@@ -87,7 +117,7 @@ check)`, named in the effect by wire name (`.tools("lookup")`); the tool's input
 Schema the model sees, and its arguments arrive decoded. Handlers are `command(...)` or `stream(...)` entries
 returning `this.effects.systemMessage(...).userMessage(q)....thenReply()`; `thenReplyJson<R>()` types the
 JSON reply for the caller; `memory(false)` is the memory-less case; `withModel(name)` chooses among the
-sidecar's configured models. A tool runs on a fresh agent instance bound to the session, so `this.sessionId`
+sidecar's configured providers, by name. A tool runs on a fresh agent instance bound to the session, so `this.sessionId`
 and `this.client` are available in it. `AgentTestKit.of(Cls, session, new ScriptedModel().expectToolCall(...)
 .expectText(...))` runs the loop in process and fails when the script runs out. The model is configured on
 the sidecar as for Python; the process never holds the key.
@@ -113,6 +143,65 @@ notifications, and `wait` has no clock to sleep on, so it suits only a task that
 `AutonomousAgentTestKit::<C>::new(task_id)` runs `run_tool`, `check_rule` and `check_guardrail`, with no
 loop.
 
+## Java differences
+
+Agents live in `ankka-java-agent` (package `ankka.agent.javasdk`) and run in the
+service's own JVM, as Scala's do.
+
+- **The module is required.** `Ankka.service(...).withModule(Agents.module().withModelProvider(p))`; an
+  agent registered without it is refused at start, naming the module. Judgments (`withJudgments`),
+  compaction (`withCompaction`) and blueprints (`withBlueprints(context -> registry)`) are configured on
+  the same module.
+- **Handlers are annotated methods.** `@Command("wire-name")` answering `AgentEffect<R>`, `@Stream`
+  answering `StreamEffect`; `effects()` builds the turn and `thenReply(Type.class)` reads a structured
+  reply as a record. MCP servers, the role and result guardrails are `settings()`.
+- **Tools are annotated methods on an object.** `@Tool(value, description)`, with `requiresApproval = true`
+  and `approvalWithin = "PT10M"`; a lone record parameter's components are the arguments, each described
+  with `@Describe`. A tool runs after the handler has returned, so give a tool object the clients it needs
+  when you build it.
+- **Calls are static on `AgentClients`.** `forAgent(client, session).call(Agent::handler).invoke(input)`,
+  `.ask(...)` for an outcome that may await approval, `.decide(handler, Decision.approved(id, by))`;
+  `runSingleTask`, `tasks`, `forTask`, `forAutonomousAgent`, `blueprints` and `runs` likewise.
+- **Autonomous agents** extend `AutonomousAgent` with `definition()` and `tools()`; a task type's result
+  is a record, and a rule is a function answering `RuleResult.accepted()` or `RuleResult.rejected(reason)`.
+- **Models** are `ModelProviders.anthropic(model)`, `openAi(model)`, `preset(...)`, `at(...)` and
+  `installation(model)`.
+- **Testing:** `AgentTestKit.of(Agent.class, new TestModelProvider()...)` runs one turn with no runtime,
+  a `TestClient` answering the tools' calls; the whole-service `AnkkaTestKit` with the scripted model as
+  the module's default runs an autonomous agent's task to its end. There is no scripted judgment provider.
+
+## Kotlin differences
+
+Kotlin uses the Java agent library, with `ankka-kotlin-agent`'s extensions:
+
+- A handler and a tool may be `suspend fun`s; `effects { ... }` builds the turn, `thenReply<R>()` reads a
+  data class, `tools<T>()` offers a class's tools.
+- A tool's lone data class parameter's properties are its arguments, described with `@Describe` on the
+  constructor parameter; a task type's result is a data class.
+- `componentClient().forAgent(session).call(Agent::handler).invokeSuspending(input)`;
+  `agentRef(Agent::handler)` and `streamRef(...)` name a handler wherever the Java API takes a reference;
+  `streamFlow` and `AutonomousRef.notificationsFlow()` are `Flow`s.
+- Tests use the Java SDK's `AgentTestKit` and `TestModelProvider`.
+
+## Go differences
+
+An agent is `ankka.Agent(id, parts...)`: `ankka.Ask(wire, f)` and `ankka.AskStream`, each `func(ctx, I)
+(ankka.AgentEffect, error)` returning `ankka.SystemMessage(..).UserMessage(q).Tools("lookup")
+.Guardrails("no-secrets").ThenReply()` (`.ThenReplyJSON(hint)`, `.Memory(false)`, `.WithModel(name)`,
+`.WithContext(text)`); `ankka.Tools(ankka.Tool(name, description, f))`, `f` being `func(ctx, I) (R, error)`,
+its input struct the JSON Schema the model sees with a `desc` tag per field, an error told to the model and
+never thrown, and `ankka.ApprovedTool` for one a person must approve; `ankka.Guardrails(ankka.Guardrail(name,
+func(ctx, stage, text) (string, error)))`, where `""` passes; `ankka.McpServers`, `ankka.MaxToolCallSteps`.
+A tool reads its session with `ankka.AgentFrom(ctx)` and calls components with that `ctx`. An autonomous
+agent is `ankka.Autonomous(id, description, ankka.Accepts(taskType, maxIterations), ankka.Instructions(…),
+ankka.Tools(…))` over `ankka.NewTaskType[R](name, description, ankka.Rule(name, check))`; the client is
+`ankka.CreateTask`, `GetTask`, `WaitForTask`, `CancelTask`, `RunSingleTask` and `ankka.Instance(id,
+instanceID)` (`Assign`, `Suspend`, `Resume`, `Terminate`, `State`, `Notifications`). The model is
+configured on the sidecar as for Python; the process never holds the key. `testkit.Agent(Assistant,
+session, testkit.NewScriptedModel().ExpectToolCall(tool, args).ExpectText(text))` runs the loop in process
+(`kit.Ask(ctx, wire, input)`) and fails when the script runs out; an autonomous agent has no unit kit in
+Go, so test it through `testkit.StartT`.
+
 ## Testing
 
 Script the model with `TestModelProvider` (`expectText`, `expectToolCall`, `expectParallelToolCalls`,
@@ -120,7 +209,10 @@ Script the model with `TestModelProvider` (`expectText`, `expectToolCall`, `expe
 shared a session, that a refusal reached the caller as `Forbidden`. It fails loudly when the script runs
 out. Give the agent and the compactor separate providers, because the compactor is asynchronous and the
 two would race for one queue. Drain a workflow before the test ends. Never assert on the model's prose;
-keep an evaluation set for the real model outside the build.
+keep an evaluation set for the real model outside the build. A scripted model answers what the test told
+it to, so assert on what the platform did with the answer — the tool that ran, the state it changed, the
+refusal — and ask whether the test could pass while that is broken (`references/build/testing.md`, "A
+test must be able to fail").
 
 ## Mistakes to check for
 
@@ -143,10 +235,21 @@ Open the one a task needs; each is one topic and stands alone.
 
 ### Build
 
-- `references/build/workflows.md` — Build a durable multi-step process in Scala or Python — commands, steps, transitions, pauses, timeouts, retries and compensation — that resumes where it stopped after a crash.
-- `references/build/agents.md` — Write an agent in Scala, Python or TypeScript — instructions, tools, guardrails, session memory, structured replies and compaction — and configure the model it talks to.
+- `references/build/workflows.md` — Build a durable multi-step process in Scala, Java, Kotlin, Python, TypeScript, Rust or Go — commands, steps, transitions, pauses, timeouts, retries and compensation — that resumes where it stopped after a crash.
+- `references/build/agents.md` — Write an agent in Scala, Java, Kotlin, Python, TypeScript, Rust or Go — instructions, tools, guardrails, session memory, structured replies and compaction — and configure the model it talks to.
+- `references/build/judgments.md` — Ask a System One model typed questions about a state — a choice, a score, a yes or no — read typed answers with their probabilities, guard agents with them, and test them offline.
 - `references/build/streaming.md` — Stream an agent's reply token by token to a caller and over HTTP as server-sent events, and know what streaming changes about guardrails and sessions.
 - `references/build/multi-agent-orchestration.md` — Coordinate several agents from a workflow — sequentially, in parallel, or chosen dynamically by another agent — sharing one session, and test the coordination with a scripted model.
-- `references/build/autonomous-agents.md` — Write an autonomous agent in Scala or Python — a task type with a typed result and rules, an agent that accepts it, running and reading tasks, watching an instance over server-sent events, and testing with a scripted model.
+- `references/build/autonomous-agents.md` — Write an autonomous agent in any SDK language — a task type with a typed result and rules, an agent that accepts it, running and reading tasks, watching an instance over server-sent events, and testing with a scripted model.
+- `references/build/blueprints.md` — Describe workers and the steps between them as data the platform runs — ask, work, for-each, gather, judge, critique and call steps — register it, start runs by hand or on a schedule, follow them, and test with a scripted model.
+- `references/build/mcp-servers.md` — Offer an agent the tools of MCP servers beside its own — where each server is, the credential it is sent, approval for a whole server, result guardrails that check what a server answers — and test it against a scripted server.
 - `references/build/component-client.md` — Call entities, workflows and agents through the component client — blocking or asynchronous, with typed refusals and timeouts — and query views through the view client.
-- `references/build/testing.md` — Test ankka components at two levels in Scala, Python and TypeScript — unit test kits that run a component with nothing else, and integration test kits that run the whole service against a real database — with scripted models for agents.
+- `references/build/testing.md` — Test ankka components at two levels in every language, with unit test kits that run one component and nothing else, integration test kits that run the whole service against a real database, and scripted models.
+
+### Run and deploy
+
+- `references/deploy/local-models.md` — Point an ankka agent at a model server on your own machine — Ollama, LM Studio, llama.cpp, Docker Model Runner — with no key, from a Scala service or a sidecar, and which models call tools.
+
+### Reference
+
+- `references/reference/model-providers.md` — Every way a service is given a model provider — a vendor's API, any server speaking either protocol, a preset — the sidecar's variables, the default, each setting per protocol, and every preset.

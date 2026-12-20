@@ -1,6 +1,6 @@
 ---
 name: ankka-workflows
-description: Write, change or test an ankka workflow (a durable multi-step process with commands, steps, transitions, pauses, timeouts, retries and compensation) or a timer and timed action (a named, database-backed call made later) in Scala, Python, TypeScript or Rust. Use when the task names a workflow, a step, stepEffects, transitionTo, thenPause, RecoverStrategy, a saga or compensation, a timer, TimerScheduler, a timed action, or a deadline such as "cancel after thirty minutes".
+description: Write, change or test an ankka workflow (a durable multi-step process with commands, steps, transitions, pauses, timeouts, retries and compensation) or a timer and timed action (a named, database-backed call made later) in Scala, Java, Kotlin, Python, TypeScript, Go or Rust. Use when the task names a workflow, a step, stepEffects, transitionTo, thenPause, RecoverStrategy, a saga or compensation, a timer, a recurring timer, TimerScheduler, a timed action, a deadline such as "cancel after thirty minutes", waiting for a workflow's end (awaitEnd, thenAwaitEnd, await_end), or a workflow and a timer, consumer or second workflow that can change the same entity between its steps.
 ---
 
 # ankka workflows and timers
@@ -44,6 +44,13 @@ reports success. Both exist because a chain of calls from an endpoint dies with 
    the same in flight and failed an hour ago. In Scala every workflow answers the runtime's lifecycle
    query (`forWorkflow(id).lifecycle(Companion)`: `Running`, `Paused`, `Completed`, `Failed`, the pending
    step, retries, the failure reason). Handler names beginning `ankka:` are reserved.
+11. **A caller that needs a workflow's result waits for its end; it does not poll.**
+    `forWorkflow(id).awaitEnd(Companion, timeout)`, or `call(start).thenAwaitEnd(timeout).invoke(input)` to
+    start and wait as one call (`await_end` / `then_await_end` in Python, `awaitEnd` / `thenAwaitEnd` in
+    TypeScript, `await_end` / `invoke_then_await_end` in Rust). The timeout is required and the caller's.
+    A failed or deleted workflow answers `WorkflowFailed` with the step and the reason in its details; a
+    paused one has not ended. Serve a wait longer than the idle timeout as server-sent events
+    (`EndpointClients.awaitEnd` in Scala). Wait from an endpoint or a step, not a consumer.
 10. **Step names are wire names.** `step("deposit")(_.depositStep)`: renaming the method is safe; renaming
     the string breaks every instance in flight. A step with an input needs a `given Serializer` for it in
     the companion, declared before the step.
@@ -65,6 +72,39 @@ reports success. Both exist because a chain of calls from an endpoint dies with 
 5. **Timers live in the service's database.** They outlive restarts and redeploys, and the sweeper is a
    cluster singleton polling once a second, which bounds lateness. Two services must never share a
    database: each deletes timers whose component it does not recognise.
+6. **Something run again and again is a recurring timer, not a handler that sets itself again.**
+   `createRecurringTimer(name, delay, period, call)` (Python `schedule_recurring`, TypeScript
+   `scheduleRecurring`, Rust `schedule_recurring`). Each next due is the previous due plus the period;
+   due times missed during an outage fire once, not once each. Set it where the service starts: set again
+   for the same handler and period it keeps its next due. A handler is told the due time it is run for
+   (`dueTime`, `due_time`, `ctx.due()`), the same on a retry, which is the key to make a repeat harmless.
+   A period is a length of time; for a time of day, work out the first delay.
+
+## When another party can act between the steps
+
+Before writing or changing a workflow or a timed action, ask whether anything else can change what it
+reads while it runs. A workflow's steps run one at a time, so a workflow alone has no orders to search
+and its test kit is enough. That stops being true when **all three** hold:
+
+1. **Another party acts on the same thing**: a timer that cancels what the workflow is paying for, a
+   consumer, an endpoint, a second workflow, another service, an external provider.
+2. **A step relies on an answer an earlier step or command was given**: the order was placed, the seat
+   was free, the balance was enough.
+3. **Something can be late or repeated between them**: the timer fires at any moment, the step acts
+   twice, a call timed out and still happened.
+
+Then the workflow is one side of a protocol, and the rule it keeps with the other side ("a customer is
+never charged for a cancelled order") is checked with a protocol model before the steps are written:
+`references/build/protocol-models.md` has the procedure and this very case worked through. In the
+model a step that calls out is two actions, it acts and its transition is recorded, and a timer is an
+action that may happen at any moment; a model that writes either more strongly passes while the service
+fails.
+
+If the design already has a model of this protocol (a `.qnt` file beside it), read it before changing
+the workflow or the timed action, and change the model first when the change adds a step, a state or a
+party, or moves a check from one step to another. If the answer is no, say so in one line ("No
+protocol: nothing else writes what these steps read") and write the workflow. Do not write a model for
+a workflow that has no other party.
 
 ## Coordinating agents from a workflow
 
@@ -87,12 +127,59 @@ panics is retried and failed over; a step runs on an instance of the module of i
 `Actions::new().action(name, f)`; timers are `ctx.client().schedule(id, Duration::of_seconds(n), Component,
 None, "name", input)` and `cancel(id)`. `WorkflowTestKit` and `TimedActionTestKit` run them natively.
 
+## Java differences
+
+A workflow extends `Workflow<S>` with `@ComponentId`. Commands are `@Command("start")` methods returning
+`effects().updateState(s).transitionTo(Checkout::reserve).thenReply(r)`; steps are `@Step("reserve")`
+methods, one parameter or none, returning `stepEffects().updateState(s).thenTransitionTo(Checkout::charge)`,
+`.thenPause(d, Checkout::charge)` (that step at `d`), `.thenPause()`,
+`.thenEnd()` or `.thenFail(msg)`. Steps are named by method reference, never by a lambda, and the
+`@Step` string is the name the journal records. `settings()` returns `WorkflowSettings.builder()
+.defaultStepTimeout(d).stepRecovery(Checkout::charge, RecoverStrategy.maxRetries(1)
+.failoverTo(Checkout::compensate)).build()`. A step that throws is retried and failed over; a step blocks
+on `context().componentClient()` freely, on a virtual thread. Callers use
+`componentClient().forWorkflow(id).call(Checkout::start).invoke(input)` and wait with
+`awaitEnd(Checkout.class, timeout)`. A timed action extends `TimedAction` with `@Action("remind")`
+methods returning `effects().done()`; `timers().schedule(name, delay, Reminder::remind, input)`,
+`cancel(name)` and `exists(name)` from an endpoint or a timed action's `context()`.
+`WorkflowTestKit.of(Checkout.class)` (`call`, `timeOut()`, `state()`, `lifecycle()`, `failedStep()`) runs
+a workflow with no runtime; `AnkkaTestKit`'s `timerRuns()` shows what fired.
+
+## Kotlin differences
+
+The Java classes, with `effects { }` and `stepEffects { }` blocks and the infix forms
+`updateState(s) thenTransitionTo Checkout::ship` and `effects { updateState(s).transitionTo(Checkout::reserve)
+.thenDone() }`. A step may be a `suspend fun`: it waits on `invokeSuspending()` holding no thread, and is
+named through the Kotlin overloads (`stepRef(Checkout::charge)`, or the DSL's `transitionTo` and
+`thenTransitionTo`), which hand the SDK what a Java method reference would. Stay on the step's own thread:
+switching dispatcher loses the call's context. Test with `workflowTestKit(Checkout::class)`.
+
+## Go differences
+
+A workflow is `ankka.Workflow[S](id, empty, parts...)` with `ankka.WorkflowCommand(wire, f)` (`f` answers
+`ankka.WorkflowEffect[S, R]`: `ankka.WorkflowUpdate[S, R](s).ThenTransitionTo("reserve",
+input).ThenReplyValue(r)`), `ankka.Query`, and `ankka.Step(name, f)`, each `func(ctx, S, I)
+(ankka.StepEffect[S], error)`: `ankka.StepUpdate(s).ThenTransitionTo(..)`,
+`.ThenPause(ankka.PauseOptions{After: d, OnTimeout: "step"})`, `.ThenEnd()`, `.ThenFail(code, msg)`.
+Settings are parts too: `ankka.StepTimeout(d)`, `ankka.StepRecovery(ankka.Recovery{MaxRetries: 1,
+FailoverTo: "compensate"})`, `ankka.ForStep("charge", …)`, `ankka.WorkflowTimeout(d)`. A step that returns
+an error or panics is retried and failed over; `ThenFail` ends the workflow. A step runs on a goroutine of
+its own, and secrets and other services are a step's, never a command's. Wait for an end with
+`ankka.AwaitEnd[R](ctx, workflowID, id, within)` or `ankka.SendAndAwait[R]`. A timed action is
+`ankka.TimedAction(id, ankka.Action(wire, f))` answering `ankka.ActionDone()` or `ActionFail`; timers are
+`ankka.Schedule(ctx, timerID, delay, ankka.TimerTarget{ComponentID, EntityID, Handler}, input)`,
+`ankka.ScheduleRecurring` and `ankka.Cancel(ctx, timerID)`, and `ankka.TimerFrom(ctx)` says which timer
+fired. `testkit.Workflow` (`Command`, `RunStep`, `RunUntilPause`, `Resume`) and `testkit.TimedAction` run
+them in process.
+
 ## Testing
 
 Scala workflows and timers are tested through `AnkkaTestKit`, because transitions, recovery, timeouts and
 firing are the runtime's behaviour; register `TimerRuntime` with a short poll interval to keep timer
 tests fast. Python and TypeScript have `WorkflowTestKit` and `TimedActionTestKit`, which run commands, steps and handlers
-by hand with no sidecar. Assert on the lifecycle and the state, not on timing.
+by hand with no sidecar. Assert on the lifecycle and the state, not on timing. Ask of every test whether
+it could pass while the behaviour is broken (`references/build/testing.md`, "A test must be able to
+fail"); a compensation test, for one, must make the step fail and then see what was released.
 
 ## Mistakes to check for
 
@@ -100,7 +187,20 @@ by hand with no sidecar. Assert on the lifecycle and the state, not on timing.
 - A retry on a step that charges a card, or a failover step that expects an argument.
 - A 30-second default step timeout on a step that calls a model.
 - A timed action that errors when the order is already confirmed.
-- A test that reads the domain state to decide the workflow is finished; read the lifecycle.
+- A test that reads the domain state to decide the workflow is finished; read the lifecycle, or wait for
+  the end.
+- An `eventually` or a loop over the lifecycle where `awaitEnd` would do, or a second route a client polls
+  for a result one request could have answered.
+- A step that acts on what an earlier step read from an entity a timer, a consumer or another workflow
+  can change in between, with no protocol model of the two and no line saying why none is needed.
+- A change to a step or a timed action that a protocol model describes, made without opening the model.
+- A wait for a workflow whose commands only update its state: it never ends, and every wait times out.
+
+## Calling another service from a step
+
+A step, a consumer, a timed action and an agent's tool call another service as this service through
+their context's `services`; a workflow's command handler is refused, as for the secret store. See
+`references/build/calling-services.md`.
 
 ## Reference files
 
@@ -113,8 +213,12 @@ Open the one a task needs; each is one topic and stands alone.
 
 ### Build
 
-- `references/build/workflows.md` — Build a durable multi-step process in Scala or Python — commands, steps, transitions, pauses, timeouts, retries and compensation — that resumes where it stopped after a crash.
+- `references/build/workflows.md` — Build a durable multi-step process in Scala, Java, Kotlin, Python, TypeScript, Rust or Go — commands, steps, transitions, pauses, timeouts, retries and compensation — that resumes where it stopped after a crash.
 - `references/build/timers.md` — Schedule a call for later with a timed action, cancel or replace it by name, and handle retries — timers are stored in the database and outlive the process that set them.
+- `references/build/secrets.md` — Keep a credential a person gives your service in its secret store — its own database, encrypted, or Google Secret Manager; never a journal or a view — read it back by name, and find every read afterwards.
+- `references/build/object-storage.md` — Keep photos, documents and exports in a service's buckets — put, get, list, stat and delete by name, sign a URL a browser uploads or downloads with, give a public address, and run the same code with no object store.
 - `references/build/multi-agent-orchestration.md` — Coordinate several agents from a workflow — sequentially, in parallel, or chosen dynamically by another agent — sharing one session, and test the coordination with a scripted model.
+- `references/build/calling-services.md` — Call another service's routes as your own service — from an endpoint, a workflow step, a consumer, a timed action or an agent's tool, in any of the six languages — so that service's access rules can admit yours by name.
 - `references/build/component-client.md` — Call entities, workflows and agents through the component client — blocking or asynchronous, with typed refusals and timeouts — and query views through the view client.
-- `references/build/testing.md` — Test ankka components at two levels in Scala, Python and TypeScript — unit test kits that run a component with nothing else, and integration test kits that run the whole service against a real database — with scripted models for agents.
+- `references/build/testing.md` — Test ankka components at two levels in every language, with unit test kits that run one component and nothing else, integration test kits that run the whole service against a real database, and scripted models.
+- `references/build/protocol-models.md` — Decide whether a design needs a protocol model, write one in Quint from the design's own words, search every order its steps can happen in, and turn each order that breaks a rule into a scenario and a test.

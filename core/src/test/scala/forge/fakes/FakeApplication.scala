@@ -64,7 +64,7 @@ final class FakeApplication(controlPlane: FakeControlPlane, running: String, pro
     if path == "/_forge/spec" then
       return json(200, Json.obj(
         "template" -> Json.str("1"),
-        "sdk" -> Json.str("0.9.1"),
+        "sdk" -> Json.str("0.21.0"),
         "routes" -> Json.Arr(Vector(
           Json.obj("method" -> Json.str("POST"), "path" -> Json.str("/items/{itemId}/stock"), "streaming" -> Json.bool(false), "changes" -> Json.bool(true)),
           Json.obj("method" -> Json.str("GET"), "path" -> Json.str("/items/{itemId}"), "streaming" -> Json.bool(false), "changes" -> Json.bool(false)),

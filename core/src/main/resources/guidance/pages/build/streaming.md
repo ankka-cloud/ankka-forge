@@ -5,9 +5,10 @@
 Source: https://docs.ankka.cloud/build/streaming/
 An agent handler can stream its reply: the caller receives the model's text as it is generated rather
 than waiting for the whole answer. Streaming is declared on the handler, consumed through the component
-client, and served over HTTP as server-sent events (SSE). Only agents stream. An entity or a workflow
-refuses a streaming call rather than ignoring it, because a caller waiting for tokens that never come
-would wait forever.
+client, and served over HTTP as server-sent events (SSE). Agents stream their replies; a view streams its
+rows and keeps a watched query open, which [Views](views.md#streaming-a-query) describes. An entity or a
+workflow refuses a streaming call rather than ignoring it, because a caller waiting for tokens that never
+come would wait forever.
 
 ## Declaring a streaming handler
 
@@ -26,6 +27,30 @@ def chat(question: String): StreamEffect =
     .thenStream()
 ```
 
+**Java**
+
+```java
+/** Streams the reply token by token, tools and all: a stream, not a command. */
+@Stream("chat")
+public StreamEffect chat(String question) {
+  return effects()
+      .systemMessage(SYSTEM_MESSAGE)
+      .userMessage(question)
+      .tools(Tools.class)
+      .thenStream();
+}
+```
+
+**Kotlin**
+
+```kotlin
+/** Streams the reply token by token, tools and all. */
+@Stream("chat")
+fun chat(question: String): StreamEffect = effects {
+    systemMessage(SYSTEM_MESSAGE).userMessage(question).tools<WeatherTools>().thenStream()
+}
+```
+
 **Python**
 
 ```python
@@ -38,15 +63,81 @@ def chat(self, question: str) -> AgentEffect[str]:
 
 ```ts
 static readonly handlers = {
+  ask: command("ask", s.string, s.string, (a: CartAssistant, question) => a.describe(question)),
   chat: stream("chat", s.string, (a: CartAssistant, question) => a.describe(question)),
 }
+```
+
+**Go**
+
+```go
+// Streams the reply token by token, tools and all: registered as a stream, not an ask, so a
+// caller cannot await one value from a handler that produces many.
+ankka.AskStream("chat", func(_ context.Context, question string) (ankka.AgentEffect, error) {
+	return ankka.SystemMessage(weatherSystemMessage).UserMessage(question).
+		Tools("get_weather").ThenReply(), nil
+}),
 ```
 
 In Scala the handler returns a `StreamEffect`, built with `thenStream()`, and the companion registers it
 with `stream` rather than `command`:
 
+**Scala**
+
 ```scala
 val chat = stream("chat")(_.chat)
+```
+
+**Java**
+
+```java
+/** Streams the reply token by token, tools and all: a stream, not a command. */
+@Stream("chat")
+public StreamEffect chat(String question) {
+  return effects()
+      .systemMessage(SYSTEM_MESSAGE)
+      .userMessage(question)
+      .tools(Tools.class)
+      .thenStream();
+}
+```
+
+**Kotlin**
+
+```kotlin
+/** Streams the reply token by token, tools and all. */
+@Stream("chat")
+fun chat(question: String): StreamEffect = effects {
+    systemMessage(SYSTEM_MESSAGE).userMessage(question).tools<WeatherTools>().thenStream()
+}
+```
+
+**Python**
+
+```python
+@stream("chat")
+def chat(self, question: str) -> AgentEffect[str]:
+    return self._describe(question)
+```
+
+**TypeScript**
+
+```ts
+static readonly handlers = {
+  ask: command("ask", s.string, s.string, (a: CartAssistant, question) => a.describe(question)),
+  chat: stream("chat", s.string, (a: CartAssistant, question) => a.describe(question)),
+}
+```
+
+**Go**
+
+```go
+// Streams the reply token by token, tools and all: registered as a stream, not an ask, so a
+// caller cannot await one value from a handler that produces many.
+ankka.AskStream("chat", func(_ context.Context, question string) (ankka.AgentEffect, error) {
+	return ankka.SystemMessage(weatherSystemMessage).UserMessage(question).
+		Tools("get_weather").ThenReply(), nil
+}),
 ```
 
 The two registrations are separate on purpose. A `command` is called with `.call(...)` and answers once;
@@ -63,21 +154,57 @@ handler is declared with `stream` in the component's `handlers`. The assistant i
 
 ```scala
 val tokens: Source[String, NotUsed] =
-  componentClient.forAgent(SessionId("s-1")).stream(WeatherAgent.chat)("Will it rain in Lisbon?")
+  componentClient
+    .forAgent(SessionId("s-1"))
+    .stream(WeatherAgent.chat)("Will it rain in Lisbon?")
+```
+
+**Java**
+
+```java
+/** The reply as it is written: a publisher of tokens, read at the caller's pace. */
+static Flow.Publisher<String> tokens(ComponentClient client, String session, String question) {
+  return AgentClients.forAgent(client, session).stream(WeatherAgent::chat, question);
+}
+```
+
+**Kotlin**
+
+```kotlin
+val tokens: Flow<String> =
+    kit.componentClient().forAgent("s-1").streamFlow(streamRef(WeatherAgent::chat), "What is the weather?")
+val text = runBlocking { tokens.toList() }.joinToString("")
 ```
 
 **Python**
 
 ```python
-async for token in client.for_agent("assistant", "s-1").call("chat").stream("Will it rain?"):
-    print(token, end="")
+async for token in self.client.with_metadata(self.request.metadata).for_agent("assistant", session).call("chat").stream(question):
+    yield token
 ```
 
 **TypeScript**
 
 ```ts
 for await (const token of client.of(CartAssistant, "s-1").call(CartAssistant.handlers.chat).stream("Will it rain?")) {
-  process.stdout.write(token)
+  tokens.push(token)
+}
+```
+
+**Go**
+
+```go
+// askOnce reads a whole streamed answer: tokens are pushed from wherever the session is hosted to
+// here as the model produces them, and a refusal ends the stream with its error.
+func askOnce(ctx context.Context, session, question string) (string, error) {
+	var answer strings.Builder
+	for token, err := range ankka.InvokeStream(ctx, "weather-agent", session, "chat", question) {
+		if err != nil {
+			return "", err
+		}
+		answer.WriteString(token)
+	}
+	return answer.String(), nil
 }
 ```
 
@@ -94,7 +221,9 @@ A refusal — a guardrail, an error effect, a failed model call — ends the str
 
 ## Serving a stream over HTTP
 
-An endpoint serves a stream with `sse`, which answers `GET` as `text/event-stream`:
+An endpoint serves a stream with `sse`, which answers `GET` as `text/event-stream`. A stream goes one
+way, from the service; for a connection the client also writes to, declare a socket route instead (see
+[HTTP endpoints](http-endpoints.md#sockets)).
 
 **Scala**
 
@@ -104,6 +233,59 @@ sse("/{session}") { (session: String) =>
     .forAgent(SessionId(session))
     .stream(WeatherAgent.chat)("What is the weather?")
 }
+```
+
+**Java**
+
+```java
+/** Each token the agent writes, as one event. */
+@Sse("/chat/{session}")
+public Flow.Publisher<SseEvent> chat(String session) {
+  var tokens =
+      AgentClients.forAgent(componentClient(), session)
+          .stream(WeatherAgent::chat, "What is the weather?");
+  return asEvents(tokens);
+}
+
+// The SDK has no mapper over a Flow.Publisher; this one passes each token on, at the
+// subscriber's pace.
+private static Flow.Publisher<SseEvent> asEvents(Flow.Publisher<String> tokens) {
+  return subscriber ->
+      tokens.subscribe(
+          new Flow.Subscriber<String>() {
+            @Override
+            public void onSubscribe(Flow.Subscription subscription) {
+              subscriber.onSubscribe(subscription);
+            }
+
+            @Override
+            public void onNext(String token) {
+              subscriber.onNext(SseEvent.text(token));
+            }
+
+            @Override
+            public void onError(Throwable failure) {
+              subscriber.onError(failure);
+            }
+
+            @Override
+            public void onComplete() {
+              subscriber.onComplete();
+            }
+          });
+}
+```
+
+**Kotlin**
+
+```kotlin
+@Sse("/chat/{session}")
+fun chat(session: String): Flow.Publisher<SseEvent> =
+    componentClient()
+        .forAgent(session)
+        .streamFlow(streamRef(WeatherAgent::chat), "What is the weather?")
+        .map { SseEvent.text(it) }
+        .asPublisher()
 ```
 
 **Python**
@@ -129,6 +311,15 @@ ask: post("/ask/{session}", s.string, s.string, (ep: ShoppingCartEndpoint, req, 
 chat: sse("/chat/{session}", (ep: ShoppingCartEndpoint, req) =>
   ep.client.of(CartAssistant, req.params.session).call(CartAssistant.handlers.chat).stream(req.query.get("q") ?? ""),
 ),
+```
+
+**Go**
+
+```go
+// Each token is one server-sent event, as the agent produces it.
+ankka.SSE("/{session}", func(ctx context.Context, req *ankka.Request) iter.Seq2[string, error] {
+	return ankka.InvokeStream(ctx, "weather-agent", req.Param("session"), "chat", "What is the weather?")
+}),
 ```
 
 The Scala handler returns the `Source`, and `sseBody` is the `POST` form, taking a path parameter and a

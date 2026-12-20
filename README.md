@@ -34,5 +34,5 @@ artifact. The specification, plan and design the forge was built from are in
 ## Requirements
 
 JDK 21, sbt, Node 24 and Docker to build and test; [uv](https://docs.astral.sh/uv/) for the
-documentation. An ankka 0.9 installation, a GitHub account and two Anthropic API keys to run an
+documentation. An ankka 0.21 installation, a GitHub account and two Anthropic API keys to run an
 instance.

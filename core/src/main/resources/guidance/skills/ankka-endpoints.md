@@ -1,6 +1,6 @@
 ---
 name: ankka-endpoints
-description: Write, change or test an ankka HTTP endpoint in Scala, Python, TypeScript or Rust — routes and path templates, typed path parameters and bodies, response encoding, error codes and HttpProblem, query parameters and headers from the request, the ACL (DenyAll, AllowAll, AllowIf, Authenticate), server-sent events, and calling entities, workflows, agents and views from a handler. Use when the task names an endpoint, a route, a REST API, an ACL, authentication of callers, a 4xx status, SSE, HttpServer, or EndpointClients.
+description: Write, change or test an ankka HTTP endpoint in Scala, Java, Kotlin, Python, TypeScript, Go or Rust, or a gRPC endpoint in Scala or Java — routes and path templates, typed path parameters and bodies, response encoding, error codes and HttpProblem, query parameters and headers from the request, the ACL (DenyAll, AllowAll, AllowIf, Authenticate), server-sent events, .proto service definitions, gRPC streams and statuses, reflection, calling entities, workflows, agents, views and other services from a handler, and an MCP endpoint serving a service's commands, queries and routes as tools, with client keys and brokered sign-in, and a service's OpenAPI document. Use when the task names an endpoint, a route, a REST API, gRPC, a .proto file, an ACL, authentication of callers, a 4xx status or gRPC status, SSE, HttpServer, GrpcServer, GrpcClients, EndpointClients, an MCP endpoint, a tool, a client key, or OpenAPI.
 ---
 
 # ankka HTTP endpoints
@@ -49,10 +49,13 @@ an ACL. Exposing a service changes who can *reach* an endpoint, never who is *al
    a default value.
 9. **SSE frames are JSON strings.** `sse(template)` answers `GET` and `sseBody` answers `POST` as
    `text/event-stream`; each `data` field is one chunk JSON-encoded, because raw text loses a leading
-   space and splits on a newline. Only agents stream.
-10. **In Python and TypeScript the process never binds a port.** The sidecar serves the declared routes, applies
+   space and splits on a newline. Only agents stream — and a wait for a workflow's end, which
+   `clients.awaitEnd(id, Companion, timeout)` serves through `sseEvents` as a heartbeat then one end
+   event, so it outlasts the idle timeout. A workflow that failed answers 424 with its step and reason in
+   the problem's `details`.
+10. **In Python, TypeScript and Go the process never binds a port.** The sidecar serves the declared routes, applies
     the ACL and forwards. In Python pass `self.request.metadata` with `with_metadata` so the handler's calls
-    appear under the request's trace; in TypeScript `this.client` is already scoped to the request. `Acl.AUTHENTICATED` answers 503 for now.
+    appear under the request's trace; in TypeScript `this.client` is already scoped to the request; in Go the handler's `ctx` carries it. `Acl.AUTHENTICATED` answers 503 for now.
 
 ## Before writing an endpoint
 
@@ -76,12 +79,60 @@ value (`Done` and `()` answer 204) or a `Response`; a `CommandError` from `reque
 status with `?`. The module never binds a port, and no route streams: a module answers every request whole.
 `EndpointTestKit::<E>::with_service(build())` tests the routes against the service's entities in memory.
 
+## Java differences
+
+An endpoint is a class extending `HttpEndpoint` with a no-argument constructor and a required `acl()`:
+`Acl.allowAll()`, `denyAll()`, `allowIf(request -> ...)`, `authenticate(request -> ...)`,
+`allowCallers("svc", ...)`, `clientKeys()`, `oidc()`, or `anyOf(...)`. Routes are annotated methods whose
+string is the template: `@Get("/carts/{cartId}") public Cart get(String cartId)`, `@Post`, `@Put`,
+`@Patch`, `@Delete`; path parameters bind by parameter name (compile with `-parameters`) or `@Path("name")`,
+and `@Body`, `@QueryParam` and `@Header` read the rest. `@Sse` returns a `Flow.Publisher<SseEvent>` or a
+`Stream<SseEvent>`; `@Socket` takes a `WebSocket`; `@StreamBody` takes a `StreamedBody`. The return value is
+encoded as the reply (`Done` answers 204); `throw new ProblemException(Problem.notFound(msg))` answers a
+status, and a `CommandException` from a call answers with the handler's problem. `request()`,
+`principal()`, `caller()`, `componentClient()`, `viewClient()`, `services()`, `timers()`, `secrets()` and
+`storage()` are the endpoint's own. Calls name handlers by method reference, never a lambda. Register with
+`withEndpoint(Cls.class)`; an MCP endpoint extends `McpEndpoint`, declares tools in its constructor
+(`tool("get_cart").describedAs(...).query(ShoppingCart::getCart, "cartId")`, or `.arguments(Args.class)
+.handle(args -> ...)`) and registers with `withMcpEndpoint`. A gRPC endpoint extends `GrpcEndpoint` over
+grpc-java's generated stubs. `AnkkaTestKit.start(Main.service())` with `http()` and `httpClient()` tests
+the routes against the whole service.
+
+## Kotlin differences
+
+The Java endpoint, or routes declared in code: `class CartEndpoint : HttpEndpoint(), RouteRegistrar` with
+`override fun routes() = routes { get("/carts/{cartId}") { ... path("cartId") ... };
+post<LineItem>("/carts/{cartId}/items") { item -> ... } }`. Each block is a suspending handler on the
+request's virtual thread, so `invokeSuspending()` waits without holding a thread; do not switch
+dispatcher inside it, because the request context is a thread-local of that thread. Read optional parts of
+the request with `request.queryOrNull(name)`, `headerOrNull(name)` and `principalOrNull`. An MCP tool's
+handler is `handling<Args> { args -> ... }`. `ankkaTestKit(service()) { ... }` tests the whole service.
+
+## Go differences
+
+An endpoint is `ankka.NewEndpoint(prefix, acl, routes...)`, the ACL positional and required (a nil one is
+refused at registration): `ankka.AllowAll()`, `DenyAll()`, `Authenticate(ankka.Issuer("name"))`,
+`AllowIf(ankka.ServiceNamed("x"), ankka.Internet(), …)`, `AnyOf(…)`. Routes are `ankka.Get[R](template,
+f)` and `ankka.Delete`, `f` being `func(ctx, *ankka.Request) (R, error)`, and `ankka.Post[B, R]`, `Put`,
+`Patch`, whose `f` also takes the decoded body; `.ACL(acl)` on a route replaces the endpoint's for it.
+`req.Param("cartId")`, `req.Query`, `req.Header(name)`, `req.Principal` (claims by name). `ankka.Done`
+answers 204, a string `text/plain`, anything else its codec's JSON; `&ankka.HttpProblem{Status, Message}`
+returned as the error sets a status, and a `*ankka.RefusalError` from `ankka.Invoke[R](ctx, componentID, id,
+wire, input)` answers its code's status when returned as it is. `ankka.SSE(template, f)` streams an
+`iter.Seq2[string, error]`, `ankka.SSEEvents` named events, `ankka.SocketRoute` a WebSocket; an MCP
+endpoint is `ankka.NewMcpEndpoint(path, acl, ankka.McpTool(…), ankka.McpCommandRef(…))`. The process never
+binds a port. `testkit.Endpoint(API, Entity)` tests the routes against the components in memory
+(`kit.Post(ctx, path, body)`, `testkit.JSON[T](resp)`).
+
 ## Testing
 
 Run the service with `AnkkaTestKit`, register the server with `HttpServer.at("127.0.0.1", 0)`, and call
 the bound port with an HTTP client. Assert on statuses and bodies, including the status a refusal
 produces and the SSE encoding of a streaming route. A route's arity mismatch shows up at start, so a
-test that starts the service covers every route's shape.
+test that starts the service covers every route's shape. A status alone proves little — a `404` from a
+mistyped path is a successful exchange — so assert the body or the state the request changed, and write
+each acceptance scenario as one integration test through its route (`references/build/testing.md`,
+"Acceptance scenarios as integration tests").
 
 ## Mistakes to check for
 
@@ -91,6 +142,13 @@ test that starts the service covers every route's shape.
 - A test binding port 9000.
 - A `POST` whose `String` body was expected as a JSON string, or a client calling `.json()` on a
   `text/plain` reply.
+
+## Calling another service
+
+A handler calls another service as this service through `services` (`clients.services` in Scala), by
+name, so that service's ACL can admit this one by name. It is the same client every component but an
+entity and a view has. What it answers, its four errors and how to test it are in
+`references/build/calling-services.md`.
 
 ## Reference files
 
@@ -102,16 +160,25 @@ Open the one a task needs; each is one topic and stands alone.
 
 ### Build
 
-- `references/build/views.md` — Build a queryable projection of an entity's or a topic's changes, keep one row per source id, and query the rows with SQL in Scala or by key in Python and TypeScript.
+- `references/build/views.md` — Build a queryable projection of entities' or a topic's changes, one row per source id or rows named by key from several sources, with declared and recursive queries, rebuilt by raising its version.
+- `references/build/object-storage.md` — Keep photos, documents and exports in a service's buckets — put, get, list, stat and delete by name, sign a URL a browser uploads or downloads with, give a public address, and run the same code with no object store.
 - `references/build/streaming.md` — Stream an agent's reply token by token to a caller and over HTTP as server-sent events, and know what streaming changes about guardrails and sessions.
-- `references/build/http-endpoints.md` — Expose a service over HTTP — routes, typed path parameters and bodies, responses, errors, query parameters and headers, access control and server-sent events — in Scala, Python or TypeScript.
+- `references/build/mcp-endpoints.md` — Serve a service's commands, queries and routes as tools to any MCP client — declaring tools in each language, who may call them, client keys issued by the service, what a client that signs in is told, and brokered sign-in.
+- `references/build/http-endpoints.md` — Expose a service over HTTP — routes, typed path parameters and bodies, responses, errors, query parameters and headers, access control and server-sent events — in Scala, Java, Kotlin, Python, TypeScript, Rust or Go.
+- `references/build/openapi.md` — Write, check and serve an OpenAPI 3.1 document of a service's HTTP routes, derived from the routes themselves, and hold the service's tests to it, in Scala, Java or Kotlin.
+- `references/build/calling-services.md` — Call another service's routes as your own service — from an endpoint, a workflow step, a consumer, a timed action or an agent's tool, in any of the six languages — so that service's access rules can admit yours by name.
+- `references/build/grpc-endpoints.md` — Serve a .proto service definition from a Scala, Java or Kotlin service — every kind of method, access control, statuses, streams, reflection, calling another service's gRPC endpoint, and testing it.
 - `references/build/component-client.md` — Call entities, workflows and agents through the component client — blocking or asynchronous, with typed refusals and timeouts — and query views through the view client.
-- `references/build/testing.md` — Test ankka components at two levels in Scala, Python and TypeScript — unit test kits that run a component with nothing else, and integration test kits that run the whole service against a real database — with scripted models for agents.
+- `references/build/testing.md` — Test ankka components at two levels in every language, with unit test kits that run one component and nothing else, integration test kits that run the whole service against a real database, and scripted models.
 
 ### Run and deploy
 
 - `references/deploy/expose.md` — Make a deployed service reachable from outside the cluster at its platform-derived HTTPS hostname, understand why the hostname has the shape it does, and remove the route again.
 
+### Run the platform
+
+- `references/platform/cross-project-access.md` — Grants — how a project opens one route, gRPC method or topic to a service of another project or a registered machine, made and revoked as data by an owner; machines, their tokens, and the broker exposed to them.
+
 ### Reference
 
-- `references/reference/error-codes.md` — The eight error codes a component can refuse with, the HTTP status each becomes, how a refusal travels from a handler to a caller, and how it differs from a failure.
+- `references/reference/error-codes.md` — The error codes a component can refuse with, and the one a wait for a failed workflow answers with, the HTTP status each becomes, how a refusal travels from a handler to a caller, and how it differs from a failure.

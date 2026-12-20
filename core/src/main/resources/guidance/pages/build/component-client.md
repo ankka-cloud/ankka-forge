@@ -22,8 +22,27 @@ The client is addressed first by kind and instance, then by handler:
 ```scala
 val cart = componentClient.forEventSourcedEntity(EntityId("cart-1"))
 
-cart.call(ShoppingCartEntity.addItem).invoke(LineItem("p1", "Widget", 2))   // Done
-cart.call(ShoppingCartEntity.getCart).invoke()                              // ShoppingCart
+cart.call(ShoppingCartEntity.addItem).invoke(LineItem("p1", "Widget", 2)) // Done
+cart.call(ShoppingCartEntity.getCart).invoke()                            // ShoppingCart
+```
+
+**Java**
+
+```java
+public static CartState addAndRead(ComponentClient client) {
+  var cart = client.forEventSourcedEntity("cart-1");
+
+  cart.call(ShoppingCart::addItem).invoke(new LineItem("p1", "Widget", 2)); // Done
+  return cart.call(ShoppingCart::getCart).invoke(); // CartState
+}
+```
+
+**Kotlin**
+
+```kotlin
+val cart = componentClient.forEventSourcedEntity("cart-1")
+cart.call(ShoppingCart::addItem).invokeSuspending(LineItem("p1", "Widget", 2))
+val held: Cart = cart.call(ShoppingCart::getCart).invokeSuspending()
 ```
 
 **Python**
@@ -41,7 +60,77 @@ state = await cart.call("get-cart").invoke(reply=ShoppingCart)          # decode
 const cart = client.of(ShoppingCartEntity, "cart-1")
 
 await cart.call(ShoppingCartEntity.handlers.addItem).invoke({ productId: "p1", name: "Widget", quantity: 2 })
-await cart.call(ShoppingCartEntity.handlers.getCart).invoke()          // ShoppingCart
+const state = await cart.call(ShoppingCartEntity.handlers.getCart).invoke() // ShoppingCart
+```
+
+**Rust**
+
+```rust
+/// `/carts/{cartId}`, `/total`, `/items`, `/items/{productId}` and `/checkout`, and `DELETE
+/// /carts/{cartId}`, open to anyone.
+pub struct CartApi;
+
+impl CartApi {
+    fn get_cart(request: &Request) -> Result<Cart, HttpProblem> {
+        let cart_id = request.path("cartId");
+        Ok(request
+            .client()
+            .invoke(ShoppingCart, cart_id, "get-cart", ())?)
+    }
+
+    fn total(request: &Request) -> Result<i32, HttpProblem> {
+        let cart_id = request.path("cartId");
+        Ok(request
+            .client()
+            .invoke(ShoppingCart, cart_id, "total-quantity", ())?)
+    }
+
+    fn add_item(request: &Request, item: LineItem) -> Result<Done, HttpProblem> {
+        let cart_id = request.path("cartId");
+        Ok(request
+            .client()
+            .invoke(ShoppingCart, cart_id, "add-item", item)?)
+    }
+
+    fn remove_item(request: &Request) -> Result<Done, HttpProblem> {
+        let (cart_id, product_id) = (request.path("cartId"), request.path("productId"));
+        let removed = request.client().invoke(
+            ShoppingCart,
+            cart_id,
+            "remove-item",
+            product_id.to_string(),
+        )?;
+        Ok(removed)
+    }
+
+    fn checkout(request: &Request, (): ()) -> Result<Cart, HttpProblem> {
+        let cart_id = request.path("cartId");
+        Ok(request
+            .client()
+            .invoke(ShoppingCart, cart_id, "checkout", ())?)
+    }
+
+    fn discard(request: &Request) -> Result<Done, HttpProblem> {
+        let cart_id = request.path("cartId");
+        Ok(request
+            .client()
+            .invoke(ShoppingCart, cart_id, "discard", ())?)
+    }
+}
+```
+
+**Go**
+
+```go
+// A component is addressed by its id and instance, then by its handler's wire name; the reply is
+// decoded as the type the caller names.
+ankka.Post("/carts/{cartId}", func(ctx context.Context, req *ankka.Request, item cart.LineItem) (cart.Cart, error) {
+	cartID := req.Param("cartId")
+	if _, err := ankka.Invoke[ankka.Done](ctx, "shopping-cart", cartID, "add-item", item); err != nil {
+		return cart.Cart{}, err
+	}
+	return ankka.Invoke[cart.Cart](ctx, "shopping-cart", cartID, "get-cart", ankka.Unit{})
+}),
 ```
 
 In Scala and TypeScript the handler is the typed value the component declared, so the argument and reply
@@ -50,9 +139,9 @@ component by its id and the handler by its wire name, and every call is awaited.
 
 | Addresses | Scala | Python | TypeScript |
 |---|---|---|---|
-| an event sourced entity instance | `forEventSourcedEntity(entityId)` | `for_event_sourced_entity(component_id, entity_id)` | `of(Entity, entityId)` |
+| an event sourced entity instance | `forEventSourcedEntity(entityId)`; `replication(companion)` for how a replicated copy stands | `for_event_sourced_entity(component_id, entity_id)`; `replication()` for how a replicated copy stands | `of(Entity, entityId)`; `replication()` for how a replicated copy stands |
 | a key value entity instance | `forKeyValueEntity(entityId)` | `for_key_value_entity(component_id, entity_id)` | `of(Entity, entityId)` |
-| a workflow instance | `forWorkflow(workflowId)`; `lifecycle(companion)` for the engine's state | `for_workflow(component_id, workflow_id)` | `of(Workflow, workflowId)` |
+| a workflow instance | `forWorkflow(workflowId)`; `lifecycle(companion)` for the engine's state; `awaitEnd(companion, timeout)` and `call(command).thenAwaitEnd(timeout)` to wait for its end | `for_workflow(component_id, workflow_id)`; `lifecycle()` for the engine's state; `await_end(timeout, reply=…)` and `call(name).then_await_end(timeout)` | `of(Workflow, workflowId)`; `lifecycle()` for the engine's state; `awaitEnd(timeoutMillis)` and `call(handler).thenAwaitEnd(timeoutMillis)` |
 | an agent session | `forAgent(sessionId)`, with `import ankka.agent.*` | `for_agent(component_id, session_id)` | `of(Agent, sessionId)` |
 | a view's rows | the view client; see [Views](views.md) | `views.get(view_id, key, Row)`, `views.all(view_id, Row)` | `views.get(viewId, key, Row)`, `views.all(viewId, Row)` |
 | timers | the timer scheduler; see [Timers](timers.md) | `timers.schedule(...)`, `timers.cancel(timer_id)` | `timers.schedule(...)`, `timers.cancel(timerId)` |
@@ -87,11 +176,82 @@ stays readable and costs nothing to wait.
 `invokeAsync` returns a `Future` instead, for fanning out several calls at once.
 `ComponentClient.await(future, timeout)` collects one, parking the virtual thread in the same way:
 
+**Scala**
+
 ```scala
 val pending = cartIds.map(id =>
-  componentClient.forEventSourcedEntity(EntityId(id)).call(ShoppingCartEntity.totalQuantity).invokeAsync()
+  componentClient
+    .forEventSourcedEntity(EntityId(id))
+    .call(ShoppingCartEntity.totalQuantity)
+    .invokeAsync()
 )
 val totals = pending.map(ComponentClient.await(_, 10.seconds))
+```
+
+**Java**
+
+```java
+public static List<Integer> totals(ComponentClient client, List<String> cartIds) {
+  var pending =
+      cartIds.stream()
+          .map(id -> client.forEventSourcedEntity(id).call(ShoppingCart::getCart).invokeAsync())
+          .toList();
+  return pending.stream()
+      .map(answer -> answer.toCompletableFuture().orTimeout(10, TimeUnit.SECONDS).join())
+      .map(cart -> cart.items().stream().mapToInt(LineItem::quantity).sum())
+      .toList();
+}
+```
+
+**Kotlin**
+
+```kotlin
+val totals: List<Int> = coroutineScope {
+    cartIds
+        .map { id -> async { componentClient.forEventSourcedEntity(id).call(ShoppingCart::totalQuantity).invokeSuspending() } }
+        .awaitAll()
+}
+```
+
+**Python**
+
+```python
+async def totals_of(client: ComponentClient, cart_ids: list[str]) -> list[int]:
+    pending = [client.for_event_sourced_entity("shopping-cart", cart_id).call("total-quantity").invoke(reply=int) for cart_id in cart_ids]
+    return list(await asyncio.gather(*pending))
+```
+
+**TypeScript**
+
+```ts
+/** The totals of several carts, asked for at once: the whole takes as long as the slowest. */
+totals: post("/totals", s.list(s.string), s.list(s.int), (ep: ShoppingCartEndpoint, _req, cartIds) =>
+  Promise.all(cartIds.map((id) => ep.cart(id).call(ShoppingCartEntity.handlers.totalQuantity).invoke())),
+),
+```
+
+**Go**
+
+```go
+// One goroutine per call; the whole takes as long as the slowest. Each goroutine's ctx is the
+// handler's, so every call joins the request's trace.
+ankka.Post("/totals", func(ctx context.Context, _ *ankka.Request, cartIDs []string) (CartTotals, error) {
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	totals, errs := CartTotals{}, []error{}
+	for _, id := range cartIDs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			total, err := ankka.Invoke[int](ctx, "shopping-cart", id, "total-quantity", ankka.Unit{})
+			mu.Lock()
+			defer mu.Unlock()
+			totals[id], errs = total, append(errs, err)
+		}()
+	}
+	wg.Wait()
+	return totals, errors.Join(errs...)
+}),
 ```
 
 The calls run concurrently, and the whole takes as long as the slowest. The
@@ -103,9 +263,103 @@ agents at once.
 A component that refuses a command returns an error effect with a code. The caller receives it as a
 `CommandError` carrying that code and message, whether the component ran on this node or another:
 
+**Scala**
+
 ```scala
 try cart.call(ShoppingCartEntity.addItem).invoke(LineItem("p1", "Widget", 0))
-catch case e: CommandError if e.code == ErrorCode.BadRequest => ...
+catch case e: CommandError if e.code == ErrorCode.BadRequest => Done
+```
+
+**Java**
+
+```java
+public static int addNothing(ComponentClient client) {
+  try {
+    client
+        .forEventSourcedEntity("cart-1")
+        .call(ShoppingCart::addItem)
+        .invoke(new LineItem("p1", "Widget", 0));
+    return 200;
+  } catch (CommandException e) {
+    // 400: the entity refused the command, and nothing was persisted.
+    return e.problem().status();
+  }
+}
+```
+
+**Kotlin**
+
+```kotlin
+try {
+    cart.call(ShoppingCart::addItem).invokeSuspending(LineItem("p1", "Widget", 0))
+    fail("a quantity of zero was accepted")
+} catch (e: CommandException) {
+    assertEquals(400, e.problem().status())
+}
+```
+
+**Python**
+
+```python
+async def add_widget(cart: Calls) -> Done | str:
+    try:
+        return await cart.call("add-item").invoke(LineItem("p1", "Widget", 0), reply=Done)
+    except CommandError as refused:
+        if refused.error.code == ErrorCode.BAD_REQUEST:
+            return refused.error.message
+        raise
+```
+
+**TypeScript**
+
+```ts
+/** Adds an item, answering a refused quantity as text rather than as the 400 it would otherwise be. */
+tryAdd: post("/{cartId}/items/try", LineItem, s.string, async (ep: ShoppingCartEndpoint, req, item) => {
+  try {
+    await ep.cart(req.params.cartId).call(ShoppingCartEntity.handlers.addItem).invoke(item)
+    return "added"
+  } catch (e) {
+    if (e instanceof CommandError && e.code === ErrorCode.BadRequest) return `refused: ${e.message}`
+    throw e
+  }
+}),
+```
+
+**Rust**
+
+```rust
+/// A refused command is an `Err` carrying the entity's code and message, whichever node the
+/// entity ran on; nothing was persisted. Here one code is handled and the rest passed on.
+fn add_item_or_explain(request: &Request, item: LineItem) -> Result<String, HttpProblem> {
+    let cart_id = request.path("cartId");
+    let added: Result<Done, CommandError> =
+        request
+            .client()
+            .invoke(ShoppingCart, cart_id, "add-item", item);
+    match added {
+        Ok(Done) => Ok("added".to_string()),
+        Err(e) if e.code == ErrorCode::BadRequest => Ok(format!("not added: {}", e.message)),
+        Err(e) => Err(e.into()),
+    }
+}
+```
+
+**Go**
+
+```go
+// A refused command is a *RefusalError carrying the entity's code; nothing was persisted. Left
+// to propagate, the sidecar answers the status for its code; handled, it is read like this.
+ankka.Post("/carts/{cartId}/try", func(ctx context.Context, req *ankka.Request, item cart.LineItem) (string, error) {
+	_, err := ankka.Invoke[ankka.Done](ctx, "shopping-cart", req.Param("cartId"), "add-item", item)
+	var refusal *ankka.RefusalError
+	if errors.As(err, &refusal) && refusal.Code == ankka.BadRequest {
+		return "refused: " + refusal.Message, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "added", nil
+}),
 ```
 
 Nothing is persisted by a refused command. In an endpoint, let a `CommandError` propagate: the server
@@ -125,6 +379,10 @@ A timeout says the reply did not arrive in time, not that the command did not ha
 timed out may still have been applied. When a caller retries after a timeout, the command must be safe to
 receive twice.
 
+A wait for a workflow's end does not use `ankka.ask-timeout`. Every wait takes a timeout of its own from
+the caller, and the runtime asks again for as long as that allows; see
+[Workflows](workflows.md#waiting-for-the-end).
+
 Agent calls usually take longer than an entity call. A workflow step that calls an agent should await
 with an explicit timeout, as `ComponentClient.await(answer, 90.seconds)` does, and declare a step timeout
 to match; see [Workflows](workflows.md).
@@ -140,8 +398,64 @@ Views are queried through the view client, not the component client, because a v
 an instance id: the point of a view is to be queried by attributes rather than by key. An endpoint gets
 it as `clients.viewClient`:
 
+**Scala**
+
 ```scala
 val rows = clients.viewClient.forView(CartRows)
+```
+
+**Java**
+
+```java
+@Get("/checkouts")
+public List<CheckoutRows.Row> checkouts() {
+  var rows = viewClient().forView(CheckoutRows.class);
+  return rows.all();
+}
+```
+
+**Kotlin**
+
+```kotlin
+val rows = viewClient().forView(CartRows::class.java)
+```
+
+**Python**
+
+```python
+async def every_cart(client: ComponentClient) -> list[CartRow]:
+    rows: list[CartRow] = await client.views.all("cart-rows", CartRow)
+    return rows
+```
+
+**TypeScript**
+
+```ts
+rows: get("/rows", s.list(CartRow), (ep: ShoppingCartEndpoint) => ep.client.views.all(CartRows.componentId, CartRow)),
+```
+
+**Rust**
+
+```rust
+fn row(request: &Request) -> Result<CartRow, HttpProblem> {
+    let cart_id = request.path("cartId");
+    let rows: Vec<CartRow> = request
+        .client()
+        .query(CartRows, "by-id", cart_id.to_string())?;
+    rows.into_iter()
+        .next()
+        .ok_or_else(|| HttpProblem::new(404, format!("no row for cart '{cart_id}'")))
+}
+```
+
+**Go**
+
+```go
+// A view is queried by its id and a declared query, not by an instance: every row of the cart
+// rows view, decoded as the row type.
+ankka.Get("/rows", func(ctx context.Context, _ *ankka.Request) ([]cart.Row, error) {
+	return ankka.QueryView[cart.Row](ctx, "cart-rows", ankka.All())
+}),
 ```
 
 `forView` takes the view's companion, so the row type is carried into the queries. The queries
@@ -172,9 +486,32 @@ passing the request's metadata to the client:
 **Scala**
 
 ```scala
-post("/{cartId}/checkouts") { (cartId: String, mode: String) =>
+postBody("/{cartId}/checkouts") { (cartId: String, mode: String) =>
   // The request's context is already on this thread, so the call joins its trace.
   client.forWorkflow(EntityId(cartId)).call(CheckoutWorkflow.start).invoke(mode)
+}
+```
+
+**Java**
+
+```java
+/** The body is how long the checkout waits for a confirmation, in milliseconds. */
+@Post("/{cartId}/checkouts")
+public Done startCheckout(String cartId, @Body String confirmWithin) {
+  // The request's context is already on this thread, so the call joins its trace.
+  return componentClient()
+      .forWorkflow(cartId)
+      .call(Checkout::start)
+      .invoke(new Checkout.Start(cartId, Long.parseLong(confirmWithin)));
+}
+```
+
+**Kotlin**
+
+```kotlin
+post("/carts/{cartId}/checkouts") {
+    // The request's context is already on this thread, so the call joins its trace.
+    componentClient().forWorkflow(path("cartId")).call(CheckoutWorkflow::start).invokeSuspending(path("cartId"))
 }
 ```
 
@@ -194,6 +531,31 @@ async def start_checkout(self, cartId: str, mode: str) -> Done:
 startCheckout: post("/{cartId}/checkouts", s.string, Done, (ep: ShoppingCartEndpoint, req, mode) =>
   ep.client.of(CheckoutWorkflow, req.params.cartId).call(CheckoutWorkflow.handlers.start).invoke(mode || "ok"),
 ),
+```
+
+**Rust**
+
+```rust
+/// `mode` is the body: `ok`, `fail` or `pause`.
+fn start_checkout(request: &Request, mode: String) -> Result<Done, HttpProblem> {
+    let cart_id = request.path("cartId");
+    Ok(request
+        .client()
+        .invoke(CheckoutWorkflow, cart_id, "start", mode)?)
+}
+```
+
+**Go**
+
+```go
+// The handler's ctx carries the request's trace, so the call is a child of the request in the
+// console rather than a trace of its own; mode is the body: ok, fail or pause.
+ankka.Post("/{cartId}/checkouts", func(ctx context.Context, req *ankka.Request, mode string) (string, error) {
+	if mode == "" {
+		mode = "ok"
+	}
+	return ankka.Invoke[string](ctx, "checkout", req.Param("cartId"), "start", mode)
+}),
 ```
 
 `with_metadata` and `withMetadata` return a client whose calls carry that metadata; a call made without
