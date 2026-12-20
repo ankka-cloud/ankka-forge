@@ -1,0 +1,10 @@
+target/
+node_modules/
+.bsp/
+.idea/
+.vscode/
+.DS_Store
+.metals/
+.bloop/
+*.log
+.env*

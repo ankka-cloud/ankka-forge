@@ -1,0 +1,83 @@
+{
+  "name": "forge",
+  "service": {
+    "image": "ankka-forge:0.1.0-SNAPSHOT",
+    "runtime": "0.9.1",
+    "env": [
+      {
+        "name": "FORGE_PROJECT",
+        "value": "<project>"
+      },
+      {
+        "name": "FORGE_APPLICATION",
+        "value": "application"
+      },
+      {
+        "name": "FORGE_PROVING_EPOCH",
+        "value": "1"
+      },
+      {
+        "name": "FORGE_CORE_SERVICE",
+        "value": "forge"
+      },
+      {
+        "name": "FORGE_GITHUB_OWNER",
+        "value": "<github account or organization>"
+      },
+      {
+        "name": "FORGE_GITHUB_REPOSITORY",
+        "value": "<repository name>"
+      },
+      {
+        "name": "FORGE_GITHUB_REGISTRY_USER",
+        "value": "<the GitHub user the registry token belongs to>"
+      },
+      {
+        "name": "FORGE_ISSUER",
+        "value": "https://auth.<base domain>/realms/ankka"
+      },
+      {
+        "name": "FORGE_PUBLIC_URL",
+        "value": "https://forge-<project>.<base domain>"
+      },
+      {
+        "name": "FORGE_GITHUB_TOKEN",
+        "secretKeyRef": {
+          "name": "forge-secrets",
+          "key": "github-token"
+        }
+      },
+      {
+        "name": "FORGE_REGISTRY_TOKEN",
+        "secretKeyRef": {
+          "name": "forge-secrets",
+          "key": "registry-token"
+        }
+      },
+      {
+        "name": "FORGE_DEPLOY_TOKEN",
+        "secretKeyRef": {
+          "name": "forge-secrets",
+          "key": "deploy-token"
+        }
+      },
+      {
+        "name": "FORGE_MODEL_KEY",
+        "secretKeyRef": {
+          "name": "forge-secrets",
+          "key": "model-key"
+        }
+      },
+      {
+        "name": "FORGE_OIDC_CLIENT_SECRET",
+        "secretKeyRef": {
+          "name": "forge-secrets",
+          "key": "oidc-client-secret"
+        }
+      }
+    ],
+    "resources": {
+      "instanceType": "medium"
+    }
+  }
+}

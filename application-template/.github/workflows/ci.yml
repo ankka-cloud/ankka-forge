@@ -1,0 +1,45 @@
+# Every push to any branch: type-check and test, then build and push the commit's image. The forge reads
+# the outcome of this workflow for each commit it makes, and deploys the image it pushed, tagged with
+# the commit's SHA. PROTECTED: part of the forge's template; the agent cannot change it. There is no
+# deploy workflow and no deploy credential in this repository: the forge deploys.
+name: ci
+on:
+  push:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # forge/test (the access check and the guard) and test (the application's own). The integration
+      # tests start Postgres and the published sidecar through testcontainers; Docker is already there.
+      - run: npm test
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the commit's image
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.event.repository.name }}
+          SHA: ${{ github.sha }}
+        run: |
+          image="ghcr.io/${OWNER,,}/${REPOSITORY,,}:${SHA}"
+          docker build -t "$image" .
+          docker push "$image"

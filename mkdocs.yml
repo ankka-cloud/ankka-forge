@@ -1,0 +1,111 @@
+# The documentation. The source is docs/, plain Markdown with YAML frontmatter; this file says how
+# MkDocs renders it for people and, under `extra.docs`, what ankka's docs tool needs to know about this
+# repository. Everything machine-facing — llms.txt, llms-full.txt, raw Markdown per page,
+# docs-index.json and the agent skills — is rendered from the same tree by
+# `uv run --project tools/docs docs build`. The documentation is not published: the site is built and
+# checked, and read from target/docs-site or with `docs serve`. See docs/contributing/documentation.md.
+site_name: ankka-forge
+site_description: An ankka instance that builds its own application — a builder states its purpose in conversation, and an agent writes, proves and deploys a TypeScript ankka service beside it.
+site_url: https://forge.ankka.cloud/
+repo_url: https://github.com/ankka-cloud/ankka-forge
+repo_name: ankka-cloud/ankka-forge
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: target/docs-site
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - content.tabs.link
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: black
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: deep orange
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+# Deliberately plain, as ankka's pages are: no admonitions, no snippet syntax. A page must read
+# correctly with no renderer at all, because that is how a model most often receives it.
+markdown_extensions:
+  - toc:
+      permalink: true
+  - tables
+  - pymdownx.highlight:
+      anchor_linenums: false
+  - pymdownx.superfences
+  - pymdownx.blocks.tab:
+      alternate_style: true
+
+extra:
+  generator: false
+  # What ankka's docs tool needs to know about this repository. The tool is ankka's; the rules are on
+  # docs/contributing/documentation.md.
+  docs:
+    facets:
+      languages: [scala, typescript]
+    skills:
+      source: tools/docs/skill
+      targets:
+        - path: plugin/skills
+    site-links:
+      retired-hosts: []
+      files: [README.md]
+
+nav:
+  - Home: index.md
+  - Get started:
+      - Install an instance: get-started/install.md
+      - Your first application: get-started/first-application.md
+  - Concepts:
+      - The core and the application: concepts/core-and-application.md
+      - Roles and the access check: concepts/roles-and-access.md
+      - Purpose and acceptance checks: concepts/purpose-and-checks.md
+      - How a change runs: concepts/changes.md
+      - The agents: concepts/agents.md
+      - Asking the instance: concepts/asking.md
+  - Use:
+      - Request a change: build/request-a-change.md
+      - Follow a change: build/follow-a-change.md
+      - Call the application: build/call-the-application.md
+  - Run and operate:
+      - Set up the identity provider: deploy/identity-provider.md
+      - Set up GitHub: deploy/github.md
+      - Deploy the core: deploy/deploy-the-core.md
+      - Start the proving copy afresh: deploy/proving-copy.md
+      - Observe an instance: deploy/observe.md
+      - Troubleshooting: deploy/troubleshooting.md
+  - Reference:
+      - Configuration: reference/configuration.md
+      - The core's HTTP API: reference/core-api.md
+      - Purpose and checks: reference/purpose.md
+      - The application repository: reference/application-repository.md
+      - Limitations: reference/limitations.md
+      - Glossary: reference/glossary.md
+  - Contributing:
+      - Develop the core: contributing/development.md
+      - Upgrade the platform: contributing/platform-upgrade.md
+      - Writing documentation: contributing/documentation.md

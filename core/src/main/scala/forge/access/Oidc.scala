@@ -1,0 +1,228 @@
+package forge.access
+
+import com.github.plokhotnyuk.jsoniter_scala.core.{readFromString, JsonValueCodec}
+import com.nimbusds.jose.JWSAlgorithm
+import com.nimbusds.jose.jwk.JWKSet
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet
+import com.nimbusds.jose.proc.{JWSVerificationKeySelector, SecurityContext}
+import com.nimbusds.jwt.JWTClaimsSet
+import com.nimbusds.jwt.proc.{DefaultJWTClaimsVerifier, DefaultJWTProcessor}
+import ankka.core.Codecs
+import forge.OidcConfig
+
+import java.io.FileInputStream
+import java.net.{URI, URLEncoder}
+import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.{Files, Path}
+import java.security.{KeyStore, MessageDigest, SecureRandom}
+import java.security.cert.CertificateFactory
+import java.time.{Clock, Duration, Instant}
+import java.util.Base64
+import javax.net.ssl.{SSLContext, TrustManagerFactory}
+import scala.jdk.CollectionConverters.*
+
+/** A person, as their verified token says. */
+final case class Identity(subject: String, name: Option[String], roles: Set[String])
+
+/** What the token endpoint returned, and when the access token expires. */
+final case class Tokens(accessToken: String, refreshToken: Option[String], idToken: Option[String], expiresAt: Instant)
+
+final case class OidcFailure(message: String) extends RuntimeException(message):
+  override def fillInStackTrace(): Throwable = this
+
+/**
+ * The installation's identity provider, for signing people in to the core's page and checking
+ * their tokens (research.md R8). The browser goes to the public issuer; the core reaches the
+ * provider at its in-cluster address, trusting the service authority whose root is mounted in its
+ * container, and says on each token request which public address it stands for, so tokens carry the
+ * issuer every browser sees.
+ */
+final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Clock.systemUTC()):
+
+  private val issuer      = URI.create(config.issuer)
+  private val realmPath   = issuer.getPath.stripSuffix("/")
+  private val backchannel = s"${config.backchannel.stripSuffix("/")}$realmPath/protocol/openid-connect"
+  private val front       = s"${config.issuer.stripSuffix("/")}/protocol/openid-connect"
+
+  private val http: HttpClient =
+    val builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
+    serviceTls.map(_.resolve("ca.crt")).filter(Files.exists(_)).filter(_ => backchannel.startsWith("https://")) match
+      case Some(ca) => builder.sslContext(Oidc.trusting(ca)).build()
+      case None     => builder.build()
+
+  // ── keys ──────────────────────────────────────────────────────────────────
+
+  @volatile private var keys: Option[(String, JWKSet, Instant)] = None
+
+  /** The realm's public keys, as JSON, fetched at most every five minutes. */
+  def keysJson(): String = loadKeys()._1
+
+  private def loadKeys(): (String, JWKSet) = synchronized {
+    keys match
+      case Some((json, set, at)) if at.plusSeconds(300).isAfter(clock.instant()) => (json, set)
+      case cached =>
+        try
+          val response = http.send(
+            forwarded(HttpRequest.newBuilder(URI.create(s"$backchannel/certs")).timeout(Duration.ofSeconds(10)).GET()).build(),
+            HttpResponse.BodyHandlers.ofString()
+          )
+          if response.statusCode() != 200 then throw OidcFailure(s"the identity provider's keys answered ${response.statusCode()}")
+          val set = JWKSet.parse(response.body())
+          // Only the public parts, whatever was served.
+          val json = set.toPublicJWKSet.toString
+          keys = Some((json, set.toPublicJWKSet, clock.instant()))
+          (json, set.toPublicJWKSet)
+        catch
+          case failure: java.io.IOException =>
+            cached match
+              // Tolerate an outage for as long as the keys we have are an hour old.
+              case Some((json, set, at)) if at.plusSeconds(3600).isAfter(clock.instant()) => (json, set)
+              case _ => throw OidcFailure(s"could not reach the identity provider (${failure.getClass.getSimpleName})")
+  }
+
+  // ── verifying ─────────────────────────────────────────────────────────────
+
+  private def processor(audience: String): DefaultJWTProcessor[SecurityContext] =
+    val p = new DefaultJWTProcessor[SecurityContext]()
+    p.setJWSKeySelector(new JWSVerificationKeySelector(JWSAlgorithm.RS256, new ImmutableJWKSet[SecurityContext](loadKeys()._2)))
+    val verifier = new DefaultJWTClaimsVerifier[SecurityContext](
+      audience,
+      new JWTClaimsSet.Builder().issuer(config.issuer).build(),
+      Set("sub", "exp").asJava
+    )
+    verifier.setMaxClockSkew(60)
+    p.setJWTClaimsSetVerifier(verifier)
+    p
+
+  /** A person's access token, checked: signature, issuer, audience (this client), expiry. */
+  def verifyAccessToken(token: String): Identity =
+    val claims =
+      try processor(config.clientId).process(token, null)
+      catch
+        case failure: OidcFailure => throw failure
+        case failure: Exception   => throw OidcFailure(s"the token was refused: ${failure.getMessage}")
+    Oidc.identity(claims)
+
+  private def verifyIdToken(token: String, nonce: String): Unit =
+    val claims =
+      try processor(config.clientId).process(token, null)
+      catch case failure: Exception => throw OidcFailure(s"the ID token was refused: ${failure.getMessage}")
+    if claims.getStringClaim("nonce") != nonce then throw OidcFailure("the ID token's nonce does not match")
+
+  // ── signing in ────────────────────────────────────────────────────────────
+
+  /** Where to send the browser to sign in: the public issuer, with PKCE (S256), state and nonce. */
+  def authorizationUrl(redirectUri: String, state: String, nonce: String, verifier: String): String =
+    s"$front/auth?" + Oidc.query(
+      "response_type"         -> "code",
+      "client_id"             -> config.clientId,
+      "redirect_uri"          -> redirectUri,
+      "scope"                 -> "openid",
+      "state"                 -> state,
+      "nonce"                 -> nonce,
+      "code_challenge"        -> Oidc.challenge(verifier),
+      "code_challenge_method" -> "S256"
+    )
+
+  def exchange(code: String, redirectUri: String, verifier: String, nonce: String): Tokens =
+    val tokens = tokenRequest(
+      "grant_type"    -> "authorization_code",
+      "code"          -> code,
+      "redirect_uri"  -> redirectUri,
+      "code_verifier" -> verifier
+    )
+    tokens.idToken.foreach(verifyIdToken(_, nonce))
+    tokens
+
+  def refresh(refreshToken: String): Tokens =
+    tokenRequest("grant_type" -> "refresh_token", "refresh_token" -> refreshToken)
+
+  def endSessionUrl(idToken: Option[String], postLogoutRedirect: String): String =
+    s"$front/logout?" + Oidc.query(
+      (Vector("client_id" -> config.clientId, "post_logout_redirect_uri" -> postLogoutRedirect) ++
+        idToken.map("id_token_hint" -> _))*
+    )
+
+  private final case class TokenResponse(
+      access_token: String,
+      expires_in: Long = 300,
+      refresh_token: Option[String] = None,
+      id_token: Option[String] = None
+  )
+  private given JsonValueCodec[TokenResponse] = Codecs.make
+
+  private def tokenRequest(form: (String, String)*): Tokens =
+    val all = form ++ Seq("client_id" -> config.clientId, "client_secret" -> config.clientSecret)
+    val request = forwarded(
+      HttpRequest
+        .newBuilder(URI.create(s"$backchannel/token"))
+        .timeout(Duration.ofSeconds(15))
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .header("Accept", "application/json")
+    ).POST(HttpRequest.BodyPublishers.ofString(Oidc.query(all*))).build()
+    val response =
+      try http.send(request, HttpResponse.BodyHandlers.ofString())
+      catch
+        case failure: java.io.IOException =>
+          throw OidcFailure(s"could not reach the identity provider (${failure.getClass.getSimpleName})")
+    if response.statusCode() != 200 then
+      // The body is Keycloak's error, such as invalid_grant; it carries no credential.
+      throw OidcFailure(s"the identity provider refused the request (${response.statusCode()}): ${response.body().take(200)}")
+    val t = readFromString[TokenResponse](response.body())
+    Tokens(t.access_token, t.refresh_token, t.id_token, clock.instant().plusSeconds(t.expires_in))
+
+  /**
+   * Asked at its in-cluster address, the provider would name itself by that address and sign tokens
+   * with an issuer no browser and no application expects; these headers say which address the
+   * request stands for (ankka's CLAUDE.md, "Keycloak's issuer depends on who asks").
+   */
+  private def forwarded(builder: HttpRequest.Builder): HttpRequest.Builder =
+    val target = URI.create(backchannel)
+    if target.getAuthority == issuer.getAuthority then builder
+    else
+      val port = if issuer.getPort > 0 then issuer.getPort else if issuer.getScheme == "https" then 443 else 80
+      builder
+        .header("X-Forwarded-Proto", issuer.getScheme)
+        .header("X-Forwarded-Host", issuer.getHost)
+        .header("X-Forwarded-Port", port.toString)
+
+object Oidc:
+  private val random = new SecureRandom()
+
+  def randomToken(): String =
+    val bytes = new Array[Byte](32)
+    random.nextBytes(bytes)
+    Base64.getUrlEncoder.withoutPadding.encodeToString(bytes)
+
+  def challenge(verifier: String): String =
+    Base64.getUrlEncoder.withoutPadding.encodeToString(
+      MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(UTF_8))
+    )
+
+  def identity(claims: JWTClaimsSet): Identity =
+    val roles =
+      Option(claims.getJSONObjectClaim("realm_access"))
+        .flatMap(m => Option(m.get("roles")))
+        .collect { case list: java.util.List[?] => list.asScala.map(_.toString).toSet }
+        .getOrElse(Set.empty)
+    val name = Option(claims.getStringClaim("name")).orElse(Option(claims.getStringClaim("preferred_username")))
+    Identity(claims.getSubject, name, roles)
+
+  def query(pairs: (String, String)*): String =
+    pairs.map((k, v) => s"${URLEncoder.encode(k, UTF_8)}=${URLEncoder.encode(v, UTF_8)}").mkString("&")
+
+  /** A TLS context that trusts one authority: the service authority's root, mounted in the pod. */
+  def trusting(caFile: Path): SSLContext =
+    val in = new FileInputStream(caFile.toFile)
+    val certificates =
+      try CertificateFactory.getInstance("X.509").generateCertificates(in).asScala.toVector
+      finally in.close()
+    val store = KeyStore.getInstance(KeyStore.getDefaultType)
+    store.load(null, null)
+    certificates.zipWithIndex.foreach((c, i) => store.setCertificateEntry(s"ca-$i", c))
+    val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm)
+    trust.init(store)
+    val context = SSLContext.getInstance("TLS")
+    context.init(null, trust.getTrustManagers, null)
+    context

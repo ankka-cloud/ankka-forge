@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forge</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <span class="mark">forge</span>
+    <span id="who" class="who"></span>
+    <form id="sign-out" method="post" action="/auth/sign-out" hidden><button type="submit" class="link">Sign out</button></form>
+  </header>
+
+  <main id="loading" class="center"><p>Loading…</p></main>
+
+  <!-- A person with only the application-user role: their token and the application's address. -->
+  <main id="user" hidden class="narrow">
+    <h1>Using the application</h1>
+    <p id="user-address"></p>
+    <p>Call it with your token as <code>Authorization: Bearer &lt;token&gt;</code>. It lasts a few minutes; come back for a new one.</p>
+    <div class="token"><code id="user-token"></code><button id="copy-token">Copy my token</button></div>
+    <p class="muted" id="user-not-builder">You do not have the builder role, so you cannot talk to the instance.</p>
+  </main>
+
+  <!-- A builder. -->
+  <main id="builder" hidden class="layout">
+    <aside class="side">
+      <section>
+        <h2>Instance</h2>
+        <dl id="instance"></dl>
+        <div id="reachability" class="warn" hidden></div>
+      </section>
+      <section>
+        <h2>Purpose</h2>
+        <div id="purpose" class="purpose"></div>
+      </section>
+      <section>
+        <h2>Changes</h2>
+        <ol id="changes" class="list"></ol>
+      </section>
+      <section>
+        <h2>Your token</h2>
+        <p class="muted">For calling the application yourself.</p>
+        <button id="copy-own-token">Copy my token</button>
+      </section>
+    </aside>
+
+    <section class="main">
+      <div class="tabs">
+        <button id="tab-talk" class="tab active">Conversation</button>
+        <button id="tab-change" class="tab" hidden>Change</button>
+      </div>
+
+      <div id="talk">
+        <div class="row">
+          <select id="conversations"></select>
+          <button id="new-conversation">New conversation</button>
+        </div>
+        <ol id="turns" class="turns"></ol>
+        <form id="say" class="say">
+          <textarea id="text" rows="3" placeholder="Tell the instance what it is for, ask for a change, or ask it about itself."></textarea>
+          <button type="submit" id="send">Send</button>
+        </form>
+      </div>
+
+      <div id="change" hidden>
+        <h2 id="change-title"></h2>
+        <p id="change-request" class="request"></p>
+        <dl id="change-facts" class="facts"></dl>
+        <p id="change-outcome" class="outcome" hidden></p>
+        <button id="cancel" hidden>Cancel this change</button>
+        <ol id="steps" class="steps"></ol>
+      </div>
+    </section>
+  </main>
+
+  <template id="proposal-template">
+    <div class="proposal">
+      <h3>Proposal <span class="pid"></span> <span class="status"></span></h3>
+      <p class="summary"></p>
+      <p class="difference"></p>
+      <h4>Operations</h4>
+      <table class="ops"><thead><tr><th>Route</th><th>Effect</th><th>Does</th></tr></thead><tbody></tbody></table>
+      <div class="left"></div>
+      <h4>Acceptance checks</h4>
+      <ol class="checks"></ol>
+      <p class="blocked muted"></p>
+      <div class="actions"><button class="confirm">Confirm and build</button> <button class="discard link">Discard</button></div>
+    </div>
+  </template>
+</body>
+</html>

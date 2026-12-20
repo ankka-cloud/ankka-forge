@@ -1,0 +1,147 @@
+package forge.fakes
+
+import ankka.agent.{AgentRuntime, TestModelProvider}
+import ankka.http.HttpServer
+import ankka.runtime.{ProjectionRuntime, TimerRuntime}
+import ankka.testkit.AnkkaTestKit
+import forge.*
+import forge.access.Oidc
+import forge.template.Template
+
+import java.net.{ServerSocket, URI}
+import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+import java.time.{Clock, Duration}
+import scala.concurrent.duration.{DurationInt, FiniteDuration}
+
+/**
+ * The whole core in one process, over real HTTP on loopback, against fakes of everything outside
+ * it: GitHub, the control plane, the identity provider and the application. The model is scripted.
+ */
+trait ForgeFixture extends munit.FunSuite:
+
+  override val munitTimeout: FiniteDuration = 5.minutes
+
+  protected val model                   = TestModelProvider()
+  protected lazy val identity           = TestIdentity()
+  protected lazy val github             = FakeGitHub()
+  protected lazy val controlPlane       = FakeControlPlane()
+  protected lazy val application        = FakeApplication(controlPlane, "application", "application-proving-1")
+  protected var kit: AnkkaTestKit       = null
+  protected var baseUrl: String         = ""
+  private val port: Int                 = { val s = new ServerSocket(0); try s.getLocalPort finally s.close() }
+
+  /** Limits a suite can lower. */
+  protected def limits: LimitsConfig = LimitsConfig(changeAttempts = 12, changeTokens = 15_000_000L, changeMinutes = 45, turnToolCalls = 30, turnSeconds = 120)
+
+  protected def template: Template = Template.bundled
+
+  /** How long a check run may take before it is a failed step; a suite can shorten it. */
+  protected def waitCheckRun: FiniteDuration = 1.minute
+
+  protected lazy val config: Config = Config(
+    project = "shop",
+    application = "application",
+    provingEpoch = 1,
+    github = GitHubConfig("forge-test", "application", "ghp_testtokentesttokentesttoken00", "forge-test", "ghp_registrytokenregistrytoken00"),
+    controlPlane = "http://unused",
+    deployToken = "ankka_0123456789abcdef_" + ("ab" * 32),
+    oidc = OidcConfig(identity.issuer, identity.backchannel, "ankka-forge", "forge-client-secret-value"),
+    builderRole = "forge-builder",
+    applicationRole = "forge-application-user",
+    publicUrl = s"http://127.0.0.1:$port",
+    broker = None,
+    modelKey = "sk-ant-test-model-key-value",
+    models = Models("m", "m", "m"),
+    applicationModel = None,
+    applicationSecret = Some("forge-application"),
+    limits = limits,
+    sweepSample = 25,
+    waitCheckRun = waitCheckRun,
+    waitRollout = 1.minute,
+    serviceTls = None,
+    coreService = "forge"
+  )
+
+  protected def pace: Wiring.Pace = Wiring.Pace(
+    writing = 200.millis,
+    checkRun = 200.millis,
+    rollout = 200.millis,
+    retry = 300.millis,
+    toolPoll = 200.millis,
+    heartbeat = 1.second,
+    giveUpAfter = 3.seconds
+  )
+
+  override def beforeAll(): Unit =
+    val timers = TimerRuntime(pollInterval = 200.millis)
+    val wiring = Wiring(
+      config = config,
+      github = github,
+      controlPlane = controlPlane,
+      oidc = Oidc(config.oidc, None),
+      application = application,
+      template = template,
+      models = Wiring.ModelProviders(model, model, model),
+      clock = Clock.systemUTC(),
+      timers = () => timers.timerScheduler,
+      client = () => kit.componentClient,
+      pace = pace
+    )
+    Wiring.set(wiring)
+    val server = HttpServer.at("127.0.0.1", port)(Forge.endpoints*)
+    val agents = AgentRuntime.withDefaultModel(model, modelTimeout = 30.seconds)
+    kit = AnkkaTestKit.start(
+      Forge.components ++ Forge.wiredComponents ++ agents.descriptors,
+      Seq(ProjectionRuntime(), timers, agents, server)
+    )
+    baseUrl = s"http://127.0.0.1:$port"
+
+  override def afterAll(): Unit =
+    if kit != null then kit.stop()
+    identity.stop()
+
+  override def beforeEach(context: BeforeEach): Unit = model.reset()
+
+  // ── a browser ───────────────────────────────────────────────────────────
+
+  private val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(5)).build()
+
+  /** One person's browser: keeps the session cookie and the CSRF value. */
+  final class Browser:
+    var cookie: Option[String] = None
+    var csrf: String           = ""
+
+    def send(method: String, path: String, body: Option[String] = None, csrf: Boolean = true): HttpResponse[String] =
+      val b = HttpRequest.newBuilder(URI.create(if path.startsWith("http") then path else baseUrl + path)).timeout(Duration.ofSeconds(60))
+      cookie.foreach(c => b.header("Cookie", c))
+      if csrf && this.csrf.nonEmpty then b.header("X-Forge-Csrf", this.csrf)
+      body.foreach(_ => b.header("Content-Type", "application/json"))
+      val response = http.send(b.method(method, body.fold(HttpRequest.BodyPublishers.noBody())(HttpRequest.BodyPublishers.ofString)).build(), HttpResponse.BodyHandlers.ofString())
+      response.headers().allValues("set-cookie").forEach { c =>
+        val pair = c.takeWhile(_ != ';')
+        cookie = if pair.endsWith("=") then None else Some(pair)
+      }
+      response
+
+    def get(path: String): HttpResponse[String]                      = send("GET", path)
+    def post(path: String, body: String = ""): HttpResponse[String]  = send("POST", path, Option(body).filter(_.nonEmpty))
+
+    /** Signs in as `subject`, following the redirects through the identity provider. */
+    def signIn(subject: String): Browser =
+      identity.atBrowser = subject
+      val start = get("/auth/sign-in?return=/")
+      val atIdp = start.headers().firstValue("location").get()
+      val back  = http.send(HttpRequest.newBuilder(URI.create(atIdp)).GET().build(), HttpResponse.BodyHandlers.ofString())
+      val done  = get(back.headers().firstValue("location").get())
+      assertEquals(done.statusCode(), 303, done.body())
+      val me = get("/auth/me")
+      if me.statusCode() == 200 then
+        csrf = ankka.agent.Json.parse(me.body()).toOption.flatMap(_("csrf")).flatMap(_.asString).getOrElse("")
+      this
+
+  def builder(subject: String = "carol"): Browser =
+    identity.roles(subject) = Set("forge-builder", "forge-application-user")
+    Browser().signIn(subject)
+
+  def eventually[A](what: String, within: FiniteDuration = 60.seconds)(check: => Option[A]): A =
+    kit.eventually(what, within)(check)
