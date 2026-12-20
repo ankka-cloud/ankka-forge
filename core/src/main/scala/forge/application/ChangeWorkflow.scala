@@ -287,7 +287,10 @@ final class ChangeWorkflow(context: WorkflowContext) extends Workflow[ChangeFlow
               val next = if r.kind == ToolRequest.Check then ChangeWorkflow.commitStep else ChangeWorkflow.deployProvingStep
               stepEffects.updateState(working).thenTransitionTo(next.ref)
             case None =>
-              stepEffects.updateState(flow).thenPause(w.pace.writing, ChangeWorkflow.writingStep.ref)
+              // Nothing changed, so nothing is written: a step's state replaces the workflow's when
+              // the step returns, and a `request` accepted while this one ran would be lost with it.
+              if flow == s then stepEffects.thenPause(w.pace.writing, ChangeWorkflow.writingStep.ref)
+              else stepEffects.updateState(flow).thenPause(w.pace.writing, ChangeWorkflow.writingStep.ref)
 
   /** The current tool request is answered, and the workflow goes back to waiting for the agent. */
   private def answer(flow: ChangeFlow, passed: Boolean, text: String): StepEffect =
