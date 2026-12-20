@@ -7,7 +7,7 @@ import scala.collection.mutable
 
 /**
  * The application, as the core calls it: request 1 of the reference journey (stock), one store per
- * deployment, behind the same access rules as `forge/access.ts`. What a version does is decided by
+ * deployment, behind the same access rules as `forge/src/access.rs`. What a version does is decided by
  * the image the fake control plane last applied to that deployment, so a test can deploy a broken
  * version and see the core put the previous one back.
  */
@@ -74,7 +74,7 @@ final class FakeApplication(controlPlane: FakeControlPlane, running: String, pro
         "components" -> Json.Arr(Vector.empty),
         "topics" -> Json.obj("consumes" -> Json.Arr(Vector.empty), "produces" -> Json.Arr(Vector.empty))
       ))
-    // The access check, as forge/access.ts decides it.
+    // The access check, as forge/src/access.rs decides it.
     val changing = method != "GET"
     as match
       case CallAs.Probe =>

@@ -10,8 +10,6 @@ import java.time.Instant
 /** What the instance has built and where it is (data-model.md, InstanceEntity). */
 final case class RepositoryInfo(owner: String, name: String, url: String)
 
-final case class KeysApply(deployment: String, keysId: String, generationBefore: Long)
-
 final case class InstanceState(
     purpose: Option[Purpose] = None,
     application: String = InstanceState.NoApplication,
@@ -24,8 +22,7 @@ final case class InstanceState(
     address: Option[String] = None,
     lastProvenRun: Option[String] = None,
     lastProvenEpoch: Option[Int] = None,
-    changes: Vector[String] = Vector.empty,
-    keysApply: Vector[KeysApply] = Vector.empty
+    changes: Vector[String] = Vector.empty
 ):
   def revision: Int = purpose.map(_.revision).getOrElse(0)
 
@@ -41,8 +38,6 @@ enum InstanceEvent:
   case AddressRecorded(address: String, at: Instant)
   case ChangeCompleted(changeId: String, purpose: Purpose, version: Version, run: String, epoch: Int, at: Instant)
   case ChangeAbandoned(changeId: String, running: Option[Version], at: Instant)
-  case KeysApplyStarted(apply: KeysApply, at: Instant)
-  case KeysApplied(deployment: String, descriptor: Option[String], at: Instant)
 
 import InstanceEvent.*
 
@@ -51,7 +46,6 @@ final case class CompleteChange(changeId: String, purpose: Purpose, version: Ver
 final case class AbandonChange(changeId: String, running: Option[Version], at: Instant)
 final case class RecordRepository(repository: RepositoryInfo, at: Instant)
 final case class RecordAddress(address: String, at: Instant)
-final case class KeysDone(deployment: String, descriptor: Option[String], at: Instant)
 
 /**
  * The one instance. It is where "one change at a time" and "a stale proposal cannot be confirmed"
@@ -95,15 +89,6 @@ final class InstanceEntity extends EventSourcedEntity[InstanceState, InstanceEve
             if running.orElse(s.running).isDefined then InstanceState.Running
             else InstanceState.Failed
         )
-      case KeysApplyStarted(apply, _) =>
-        s.copy(keysApply = s.keysApply.filterNot(_.deployment == apply.deployment) :+ apply)
-      case KeysApplied(deployment, descriptor, _) =>
-        s.copy(
-          keysApply = s.keysApply.filterNot(_.deployment == deployment),
-          running =
-            if deployment == "running" then s.running.map(v => descriptor.fold(v)(d => v.copy(descriptor = d)))
-            else s.running
-        )
 
   def beginChange(c: BeginChange): Effect[Done] =
     val s = currentState
@@ -141,13 +126,6 @@ final class InstanceEntity extends EventSourcedEntity[InstanceState, InstanceEve
       effects.error(s"'${c.changeId}' is not the change in progress", ErrorCode.Conflict)
     else effects.persist(ChangeAbandoned(c.changeId, c.running, c.at)).thenReply(_ => Done)
 
-  def startKeysApply(k: KeysApply): Effect[Done] =
-    if currentState.keysApply.contains(k) then effects.reply(Done)
-    else effects.persist(KeysApplyStarted(k, Instant.now())).thenReply(_ => Done)
-
-  def keysApplied(k: KeysDone): Effect[Done] =
-    effects.persist(KeysApplied(k.deployment, k.descriptor, k.at)).thenReply(_ => Done)
-
   def get: ReadOnlyEffect[InstanceState] = effects.reply(currentState)
 
 object InstanceEntity
@@ -165,8 +143,6 @@ object InstanceEntity
   given Serializer[AbandonChange]    = Codecs.serializer[AbandonChange]("abandon-change")
   given Serializer[RecordRepository] = Codecs.serializer[RecordRepository]("record-repository")
   given Serializer[RecordAddress]    = Codecs.serializer[RecordAddress]("record-address")
-  given Serializer[KeysApply]        = Codecs.serializer[KeysApply]("keys-apply")
-  given Serializer[KeysDone]         = Codecs.serializer[KeysDone]("keys-done")
 
   def create(context: EventSourcedEntityContext) = new InstanceEntity
 
@@ -175,6 +151,4 @@ object InstanceEntity
   val recordAddress    = command("record-address")(_.recordAddress)
   val completeChange   = command("complete-change")(_.completeChange)
   val abandonChange    = command("abandon-change")(_.abandonChange)
-  val startKeysApply   = command("start-keys-apply")(_.startKeysApply)
-  val keysApplied      = command("keys-applied")(_.keysApplied)
   val get              = query("get")(_.get)

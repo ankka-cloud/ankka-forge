@@ -33,7 +33,6 @@ object Forge:
     TurnWorkflow.descriptor,
     Heartbeat.descriptor,
     Deadline.descriptor,
-    KeysRefresh.descriptor,
     Conversation.descriptor,
     Judge.descriptor
   )

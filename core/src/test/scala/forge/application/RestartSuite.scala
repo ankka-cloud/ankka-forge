@@ -50,7 +50,7 @@ class RestartSuite extends ChangeScripts:
   /** Runs one change, restarting the core once it is held where `hold` puts it. */
   private def restartDuring(n: Int, stage: String)(hold: () => Unit, reached: ChangeFlow => Boolean, release: () => Unit): ChangeRecord =
     val p = propose(carol, grown(n), s"Change $n.")
-    scriptBuilder(Map("src/components.ts" -> s"// $n\n"), s"Edit $n")
+    scriptBuilder(Map("src/lib.rs" -> s"// $n\n"), s"Edit $n")
     hold()
     val changeId = confirm(carol, p)
     until(changeId, stage)(reached)
@@ -122,7 +122,7 @@ class RestartSuite extends ChangeScripts:
     application.store(Deployment.Running, "widget", 5) // a person's record, which the new version cannot read
     application.unreadable = (to, img) => to == Deployment.Running && img != before
     val p = propose(carol, grown(6), "Change 6.")
-    scriptBuilder(Map("src/components.ts" -> "// 6\n"), "Edit 6")
+    scriptBuilder(Map("src/lib.rs" -> "// 6\n"), "Edit 6")
     controlPlane.heldImages = Set(before) // putting the previous version back waits until released
     val changeId = confirm(carol, p)
     until(changeId, "putting back")(f => f.stage == Stage.PuttingBack && f.generation.isDefined)

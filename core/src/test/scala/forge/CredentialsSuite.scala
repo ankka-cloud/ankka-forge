@@ -13,7 +13,7 @@ class CredentialsSuite extends ChangeScripts:
   test("no credential reaches a model, a page, a descriptor or the repository") {
     val carol = builder()
     val p = propose(carol, Samples.stock, "Run the stock room.")
-    scriptBuilder(Map("src/components.ts" -> "// one\n"))
+    scriptBuilder(Map("src/lib.rs" -> "// one\n"))
     val changeId = confirm(carol, p)
     assertEquals(ended(changeId).outcome.map(_.result), Some(Stage.Done))
     model

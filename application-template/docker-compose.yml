@@ -1,9 +1,9 @@
+# PROTECTED: part of the forge's template; the agent cannot change it.
+#
 # Everything application needs to run on this machine except itself: Postgres, and the ankka sidecar
-# that owns the journal, the views, HTTP and the rest, and dials your process on port 9010 — or, for
-# a service built to a WebAssembly module, the same runtime with the module loaded into it.
+# that owns the journal, the views, HTTP and the rest, and dials your process on port 9010.
 #
 #   docker compose up -d        # then start your process; the service answers on localhost:9000
-#   docker compose up -d runtime   # a module instead: no process, the service answers on :9000
 #
 # The sidecar is the one published with this project's ankka version, pulled from ghcr.io on first
 # use; set ANKKA_SIDECAR_IMAGE to run another. The database schema comes out of that same image, so it
@@ -12,7 +12,7 @@
 services:
   # Copies the schema out of the sidecar image into a volume Postgres initialises from, then exits.
   schema:
-    image: ${ANKKA_SIDECAR_IMAGE:-ghcr.io/ankka-cloud/ankka-sidecar:0.21.0}
+    image: ${ANKKA_SIDECAR_IMAGE:-ghcr.io/ankka-cloud/ankka-sidecar:0.22.0}
     user: root
     entrypoint: ["sh", "-c", "cp -R /opt/docker/ddl/. /ddl/ && chmod -R a+rX /ddl"]
     volumes:
@@ -39,7 +39,7 @@ services:
       retries: 20
 
   sidecar:
-    image: ${ANKKA_SIDECAR_IMAGE:-ghcr.io/ankka-cloud/ankka-sidecar:0.21.0}
+    image: ${ANKKA_SIDECAR_IMAGE:-ghcr.io/ankka-cloud/ankka-sidecar:0.22.0}
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,49 +64,19 @@ services:
       # address (`http://host.docker.internal:4318`). Unset, nothing is exported.
       ANKKA_OTLP_ENDPOINT: ${ANKKA_OTLP_ENDPOINT:-}
       ANKKA_OTLP_HEADERS: ${ANKKA_OTLP_HEADERS:-}
+      # A route's own path is open to a verified token alone, and a sidecar serving one must be told
+      # whose tokens it accepts. Locally there is no identity provider: nothing is fetched from here,
+      # and requests go to /_forge/call with x-forge-stand-in naming the caller.
+      ANKKA_AUTH_ISSUERS: users
+      ANKKA_AUTH_USERS_ISSUER: https://identity.invalid/realms/local
+      ANKKA_AUTH_USERS_JWKS_URL: https://identity.invalid/realms/local/keys
+      ANKKA_AUTH_USERS_AUDIENCE: application
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "9000:9000"
       # The port your process calls back on, published on loopback only.
       - "127.0.0.1:9011:9011"
-
-  # For a Rust service, built to a WebAssembly module: the same image loads the module into itself
-  # instead of dialling a process. Started by name, `docker compose up -d runtime`, which starts
-  # Postgres with it and not the sidecar above; `cargo module` builds what it loads.
-  runtime:
-    profiles: ["wasm"]
-    image: ${ANKKA_SIDECAR_IMAGE:-ghcr.io/ankka-cloud/ankka-sidecar:0.21.0}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      ANKKA_WASM_MODULE: /module/service.wasm
-      ANKKA_SERVICE_NAME: application
-      ANKKA_HTTP_PORT: "9000"
-      ANKKA_DB_HOST: postgres
-      ANKKA_DB_PORT: "5432"
-      ANKKA_DB_NAME: ankka
-      ANKKA_DB_USER: ankka
-      ANKKA_DB_PASSWORD: ankka
-      # The service's secret key, for its secret store: `export ANKKA_SECRET_KEY=$(openssl rand -base64 32)`
-      # before `docker compose up`. Unset, the service runs and refuses to keep or read a secret.
-      ANKKA_SECRET_KEY: ${ANKKA_SECRET_KEY:-}
-      # Where the sidecar exports its spans and metrics, if anywhere: an OpenTelemetry collector's
-      # address (`http://host.docker.internal:4318`). Unset, nothing is exported.
-      ANKKA_OTLP_ENDPOINT: ${ANKKA_OTLP_ENDPOINT:-}
-      ANKKA_OTLP_HEADERS: ${ANKKA_OTLP_HEADERS:-}
-    ports:
-      - "9000:9000"
-    # Refused, naming the file, until `cargo module` has built it: otherwise Docker would create a
-    # directory where the module goes, and the next `cargo module` could not write the module there.
-    volumes:
-      - type: bind
-        source: ./target/wasm32-unknown-unknown/release/application.wasm
-        target: /module/service.wasm
-        read_only: true
-        bind:
-          create_host_path: false
 
 volumes:
   ddl:

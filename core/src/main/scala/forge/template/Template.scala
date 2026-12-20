@@ -33,11 +33,14 @@ final class Template private (val files: Vector[TemplateFile], read: String => A
 object Template:
   private given JsonValueCodec[Manifest] = Codecs.make
 
+  /** The entry point, which is the forge's though it is under `src/`. */
+  val EntryPoint = "src/main.rs"
+
   /** The only paths the agent's tools accept (contracts/application-template.md, "Layout"). */
   def isAgentPath(path: String): Boolean =
     val clean = normalise(path)
     clean.nonEmpty && !clean.split('/').exists(p => p == ".." || p == "." || p.isEmpty) &&
-      (clean.startsWith("src/") || clean.startsWith("test/"))
+      clean != EntryPoint && (clean.startsWith("src/") || clean.startsWith("tests/"))
 
   /** A path as a repository path: no leading `./` or `/`. */
   def normalise(path: String): String = path.trim.stripPrefix("./").stripPrefix("/")

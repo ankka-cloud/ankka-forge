@@ -1,0 +1,43 @@
+# application: an ankka service in Rust, a process the ankka sidecar hosts.
+#
+# PROTECTED: part of the forge's template; the agent cannot change it. The dependencies are fixed, and
+# so is their lock: the workflow builds with --locked.
+[package]
+name = "application"
+version = "0.1.0"
+edition = "2024"
+publish = false
+# One executable, from the forge's entry point. A file under src/bin/ is not another.
+autobins = false
+autoexamples = false
+autobenches = false
+
+[[bin]]
+name = "application"
+path = "src/main.rs"
+
+[workspace]
+members = ["forge"]
+
+[dependencies]
+ankka = { version = "0.22.0" }
+# The forge's fixed parts: the access check, the route builder, topic names and the guard.
+forge = { path = "forge" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+ankka = { version = "0.22.0", features = ["testkit"] }
+forge = { path = "forge", features = ["testkit"] }
+
+[features]
+# The tests that start Postgres and the sidecar in Docker: `cargo test --workspace --features slow`.
+slow = ["forge/slow"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# A panic unwinds, which is what lets one request fail and the others go on: leave `panic` as it is.
+[profile.release]
+lto = "thin"
+strip = true

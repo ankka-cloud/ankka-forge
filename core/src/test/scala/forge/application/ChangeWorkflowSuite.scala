@@ -26,7 +26,7 @@ class ChangeWorkflowSuite extends ChangeScripts:
     val proposal = json(carol.get(s"/api/proposals/$proposalId").body())
     assertEquals(proposal("status").flatMap(_.asString), Some("open"))
 
-    scriptBuilder(Map("src/components.ts" -> "export const components = []\n"), "The stock room")
+    scriptBuilder(Map("src/lib.rs" -> "pub fn components(app: forge::App) -> forge::App { app }\n"), "The stock room")
     val confirmed = carol.post(s"/api/proposals/$proposalId/confirm")
     assertEquals(confirmed.statusCode(), 201, confirmed.body())
     val changeId = json(confirmed.body())("id").flatMap(_.asString).get
@@ -45,6 +45,15 @@ class ChangeWorkflowSuite extends ChangeScripts:
     assertEquals(controlPlane.appliesTo("application").size, 1)
     assertEquals(controlPlane.appliesTo("application").head.env("FORGE_MODE"), "running")
     assertEquals(controlPlane.appliesTo("application-proving-1").head.env("FORGE_MODE"), "proving")
+    // The platform verifies people's tokens for both, against the identity provider's own keys.
+    for deployment <- Seq("application", "application-proving-1") do
+      val env = controlPlane.appliesTo(deployment).head.env
+      assertEquals(env("ANKKA_AUTH_ISSUERS"), "users")
+      assertEquals(env("ANKKA_AUTH_USERS_ISSUER"), identity.issuer)
+      assertEquals(env("ANKKA_AUTH_USERS_AUDIENCE"), "ankka-forge")
+      assertEquals(env("ANKKA_AUTH_USERS_TYP"), "Bearer")
+      assert(env("ANKKA_AUTH_USERS_JWKS_URL").endsWith("/protocol/openid-connect/certs"), env("ANKKA_AUTH_USERS_JWKS_URL"))
+      assert(!env.contains("FORGE_JWKS"), env.keySet.toString)
     assert(controlPlane.calls.contains("expose application"))
     // Checks ran on the proving copy as stand-in users, never on the running application.
     assert(application.calls.exists(c => c.to == Deployment.Proving && c.method == "POST"))

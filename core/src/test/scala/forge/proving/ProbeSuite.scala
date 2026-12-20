@@ -13,7 +13,7 @@ class ProbeSuite extends ChangeScripts:
     application.leaky = _ => true
     val p = propose(carol, Samples.stock, "Run the stock room.")
     model
-      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/components.ts"), "content" -> Json.str("// leaky\n")))
+      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/lib.rs"), "content" -> Json.str("// leaky\n")))
       .expectToolCall("check", Json.obj("message" -> Json.str("Leaky")))
       .expectToolCall("prove", Json.obj())
       .expectFailTask("A route is open.")

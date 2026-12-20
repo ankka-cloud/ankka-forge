@@ -483,7 +483,7 @@ impl Consumer for TopicRelay {
         Some("conformance-topic-relayed")
     }
 
-    fn on_message(message: Fanned, _: &Context) -> ConsumerEffect {
+    async fn on_message(message: Fanned, _: &Context) -> ConsumerEffect {
         let (payload, _, metadata) = fanned(message.n).into_parts();
         ConsumerEffect::Produce(payload, metadata)
     }
@@ -667,7 +667,7 @@ return process.env.ANKKA_KAFKA_BOOTSTRAP_SERVERS ? cart.register(CheckoutNotices
 **Rust**
 
 ```rust
-/// Everything the module hosts, registered by value; `service!` emits the exports once.
+/// Everything the service hosts, registered by value.
 pub fn build() -> Service {
     let service = Service::new("ankka-rust")
         .register(entity::ShoppingCart)
@@ -686,9 +686,6 @@ pub fn build() -> Service {
         None => service,
     }
 }
-
-#[cfg(not(feature = "conformance"))]
-ankka::service!(build);
 ```
 
 On an installation `fromEnv()` is required, not only convenient. The installation's broker is TLS, and the
@@ -888,8 +885,7 @@ instead; see [A topic on another broker](#a-topic-on-another-broker).
 A service behind a sidecar reaches the broker through its sidecar. The platform gives
 `ANKKA_KAFKA_BOOTSTRAP_SERVERS` to the sidecar and to the process as well, whichever broker it names, so
 a service can register a component that publishes only where there is a broker to publish to. Without it
-the sidecar refuses to start a service that has such a component, naming it. A service hosted as a
-WebAssembly module reads the same variable through its configuration.
+the sidecar refuses to start a service that has such a component, naming it.
 
 ## Contracts
 
@@ -1116,7 +1112,7 @@ impl Consumer for WalletRelay {
         Some(Publication::to("transactions").contract(WalletRelay::transactions()))
     }
 
-    fn on_message(event: StockEvent, _: &Context) -> ConsumerEffect {
+    async fn on_message(event: StockEvent, _: &Context) -> ConsumerEffect {
         consumer::produce(FanLine {
             product_id: event.product_id,
             delta: event.delta,
@@ -1333,7 +1329,7 @@ impl Consumer for WalletRelay {
         Some(Publication::to("transactions").contract(WalletRelay::transactions()))
     }
 
-    fn on_message(event: StockEvent, _: &Context) -> ConsumerEffect {
+    async fn on_message(event: StockEvent, _: &Context) -> ConsumerEffect {
         consumer::produce(FanLine {
             product_id: event.product_id,
             delta: event.delta,
@@ -1606,7 +1602,7 @@ impl Consumer for ContractRelay {
         )
     }
 
-    fn on_message(message: Fanned, _: &Context) -> ConsumerEffect {
+    async fn on_message(message: Fanned, _: &Context) -> ConsumerEffect {
         let (payload, _, metadata) = fanned(message.n + 1).into_parts();
         ConsumerEffect::Produce(payload, metadata)
     }
@@ -1779,7 +1775,7 @@ impl Consumer for PartnerRelay {
         Some(Publication::to("conformance-shared-relayed").project("partner"))
     }
 
-    fn on_message(message: Fanned, _: &Context) -> ConsumerEffect {
+    async fn on_message(message: Fanned, _: &Context) -> ConsumerEffect {
         let (payload, _, metadata) = fanned(message.n).into_parts();
         ConsumerEffect::Produce(payload, metadata)
     }
@@ -2031,7 +2027,7 @@ impl Consumer for ContractRelay {
         )
     }
 
-    fn on_message(message: Fanned, _: &Context) -> ConsumerEffect {
+    async fn on_message(message: Fanned, _: &Context) -> ConsumerEffect {
         let (payload, _, metadata) = fanned(message.n + 1).into_parts();
         ConsumerEffect::Produce(payload, metadata)
     }

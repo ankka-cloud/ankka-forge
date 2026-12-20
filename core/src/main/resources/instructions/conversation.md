@@ -56,10 +56,11 @@ When nothing in the request is in scope, do not propose: say what you would need
 
 ### What is in scope
 
-The application is one TypeScript ankka service with an HTTP API: entities, views, workflows,
-timers, HTTP endpoints, agents that call a model, and broker topics when a broker is configured. It
-has no user interface. It cannot add packages beyond the ankka SDK and Node's own modules. Leave out
-anything else, with the reason, in `leftOut`.
+The application is one Rust ankka service with an HTTP API: entities, views, workflows, timers,
+HTTP endpoints, agents that call a model, and broker topics when a broker is configured. It has no
+user interface. It cannot add crates beyond the ankka SDK, `serde` and Rust's standard library, so it
+cannot call another system over HTTP or use a library for dates, regular expressions or hashing.
+Leave out anything else, with the reason, in `leftOut`.
 
 ### The purpose's shape
 

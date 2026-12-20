@@ -32,7 +32,7 @@ object Steps:
     }
     RepositoryInfo(repo.owner, repo.name, repo.url)
 
-  private val TemplateMarker = "forge/main.ts"
+  private val TemplateMarker = "forge/Cargo.toml"
 
   /** Write the template as the first commit on `main`, if `main` does not have it. Returns `main`'s head. */
   def ensureTemplate(w: Wiring): String =
@@ -42,7 +42,7 @@ object Steps:
     else
       val files = w.template.files.map(f => f.path -> Some(w.template.content(f.path))).toMap
       val tree  = w.github.createTree(commit.tree, files)
-      val sha   = w.github.createCommit("The forge's template\n\nForge-Template: 1", tree, Vector(head))
+      val sha   = w.github.createCommit("The forge's template\n\nForge-Template: 2", tree, Vector(head))
       try w.github.updateRef("main", sha)
       catch case GitHubFailure(GitHubFailure.Conflict, _, _) => throw GitHubFailure(GitHubFailure.Unavailable, 0, "main moved while the template was written")
       sha

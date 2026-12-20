@@ -18,7 +18,7 @@ class CancelSuite extends ChangeScripts:
     github.ciOutcome = _ => None // the check run is still going when the builder cancels
     val p = propose(carol, Samples.stock, "Run the stock room.")
     model
-      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/components.ts"), "content" -> Json.str("// one\n")))
+      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/lib.rs"), "content" -> Json.str("// one\n")))
       .expectToolCall("check", Json.obj("message" -> Json.str("Slow checks")))
       .expectToolCall("prove", Json.obj())
       .expectText("Stopped.")
@@ -41,7 +41,7 @@ class CancelSuite extends ChangeScripts:
     controlPlane.unavailable = true
     val p = propose(carol, Samples.stock.copy(summary = "Unreachable."), "Run the stock room, again.")
     model
-      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/components.ts"), "content" -> Json.str("// two\n")))
+      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/lib.rs"), "content" -> Json.str("// two\n")))
       .expectToolCall("check", Json.obj("message" -> Json.str("Checks")))
       .expectToolCall("prove", Json.obj())
       .expectText("Waiting.")

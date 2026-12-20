@@ -23,7 +23,7 @@ class LimitsSuite extends ChangeScripts:
   test("a change that reaches its limit on attempts ends naming the limit, the stage and the last thing tried") {
     val p = propose(carol, Samples.stock, "Run the stock room.")
     model
-      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/components.ts"), "content" -> Json.str("// one\n")))
+      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/lib.rs"), "content" -> Json.str("// one\n")))
       .expectToolCall("check", Json.obj("message" -> Json.str("First try")))
       // The second attempt is refused, and the change ends whatever the agent does next.
       .expectToolCall("prove", Json.obj())
@@ -41,7 +41,7 @@ class LimitsSuite extends ChangeScripts:
     github.ciOutcome = _ => None
     val p = propose(carol, Samples.stock.copy(summary = "Again."), "Run the stock room again.")
     model
-      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/components.ts"), "content" -> Json.str("// two\n")))
+      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/lib.rs"), "content" -> Json.str("// two\n")))
       .expectToolCall("check", Json.obj("message" -> Json.str("Never ends")))
       .expectFailTask("The checks never ended.")
     val c = ended(confirm(carol, p))

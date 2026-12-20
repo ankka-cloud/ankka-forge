@@ -64,7 +64,7 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
       case cached =>
         try
           val response = http.send(
-            forwarded(HttpRequest.newBuilder(URI.create(s"$backchannel/certs")).timeout(Duration.ofSeconds(10)).GET()).build(),
+            forwarded(HttpRequest.newBuilder(URI.create(Oidc.keysUrl(config))).timeout(Duration.ofSeconds(10)).GET()).build(),
             HttpResponse.BodyHandlers.ofString()
           )
           if response.statusCode() != 200 then throw OidcFailure(s"the identity provider's keys answered ${response.statusCode()}")
@@ -188,6 +188,12 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
         .header("X-Forwarded-Port", port.toString)
 
 object Oidc:
+
+  /** Where the identity provider's public keys are, at the address it is reached on in the cluster. */
+  def keysUrl(config: OidcConfig): String =
+    val realm = URI.create(config.issuer).getPath.stripSuffix("/")
+    s"${config.backchannel.stripSuffix("/")}$realm/protocol/openid-connect/certs"
+
   private val random = new SecureRandom()
 
   def randomToken(): String =

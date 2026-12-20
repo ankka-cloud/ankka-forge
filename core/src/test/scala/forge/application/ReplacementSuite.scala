@@ -36,7 +36,7 @@ class ReplacementSuite extends ChangeScripts:
 
   test("the first change is done, and a person stores records through it") {
     val p = propose(carol, Samples.stock, "Run the stock room.")
-    scriptBuilder(Map("src/components.ts" -> "// one\n"))
+    scriptBuilder(Map("src/lib.rs" -> "// one\n"))
     val c = ended(confirm(carol, p))
     assertEquals(c.outcome.map(_.result), Some(Stage.Done), explain(c))
     application.store(Deployment.Running, "widget", 5)
@@ -46,7 +46,7 @@ class ReplacementSuite extends ChangeScripts:
   test("a change is proven on what earlier versions stored, then replaces the running one, and the records still read") {
     val before = runningImage
     val p = propose(carol, grown(2), "List what was received.")
-    scriptBuilder(Map("src/components.ts" -> "// two\n"))
+    scriptBuilder(Map("src/lib.rs" -> "// two\n"))
     val c = ended(confirm(carol, p))
     assertEquals(c.outcome.map(_.result), Some(Stage.Done), explain(c))
     assert(c.steps.exists(s => s.kind == "read-back" && s.summary.startsWith("Read back 'receive-then-read'")), explain(c))
@@ -60,7 +60,7 @@ class ReplacementSuite extends ChangeScripts:
     val before = runningImage
     application.unreadable = (to, img) => to == Deployment.Running && img != before
     val p = propose(carol, grown(3), "Another listing.")
-    scriptBuilder(Map("src/components.ts" -> "// three\n"))
+    scriptBuilder(Map("src/lib.rs" -> "// three\n"))
     val c = ended(confirm(carol, p))
     assertEquals(c.outcome.map(_.result), Some(Stage.Failed), explain(c))
     assert(c.outcome.exists(_.reason.contains("'item' record")), explain(c))
@@ -77,7 +77,7 @@ class ReplacementSuite extends ChangeScripts:
     val applies = controlPlane.appliesTo("application").size
     application.forgetful = img => img != before
     val p = propose(carol, grown(4), "Yet another listing.")
-    Map("src/components.ts" -> "// four\n").foreach((path, content) =>
+    Map("src/lib.rs" -> "// four\n").foreach((path, content) =>
       model.expectToolCall("write_file", Json.obj("path" -> Json.str(path), "content" -> Json.str(content)))
     )
     model
@@ -98,7 +98,7 @@ class ReplacementSuite extends ChangeScripts:
     application.unreadable = (to, img) => to == Deployment.Proving && img != before
     val p = propose(carol, grown(5), "And another.")
     model
-      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/components.ts"), "content" -> Json.str("// five\n")))
+      .expectToolCall("write_file", Json.obj("path" -> Json.str("src/lib.rs"), "content" -> Json.str("// five\n")))
       .expectToolCall("check", Json.obj("message" -> Json.str("Unreadable")))
       .expectToolCall("prove", Json.obj())
       .expectFailTask("Reading back fails.")
@@ -111,7 +111,7 @@ class ReplacementSuite extends ChangeScripts:
   test("a proposal made from an older purpose cannot be confirmed, and neither can one while a change runs") {
     val first  = propose(carol, grown(6), "Six.")
     val second = propose(carol, grown(7), "Seven.")
-    scriptBuilder(Map("src/components.ts" -> "// six\n"))
+    scriptBuilder(Map("src/lib.rs" -> "// six\n"))
     val changeId = confirm(carol, first)
     // While the first runs, the second waits.
     val during = carol.post(s"/api/proposals/$second/confirm")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches the platform's guidance for writing TypeScript services, at one ankka release, into the
+# Fetches the platform's guidance for writing Rust services, at one ankka release, into the
 # core's resources, where the Builder agent reads it (research.md R11).
 #
 #   tools/fetch-guidance.sh [version]
@@ -8,7 +8,7 @@
 # of the guidance (the docs site serves only the latest release). A local clone beside this
 # repository is used when it has the tag; otherwise the tag's archive is downloaded.
 #
-# Written: skills/<skill>.md for the seven skills that apply to a TypeScript service, the reference
+# Written: skills/<skill>.md for the seven skills that apply to a Rust service, the reference
 # pages behind them de-duplicated under pages/, and index.json (name, title, bytes) of the pages.
 set -euo pipefail
 
@@ -18,14 +18,14 @@ tag="ankka-v$version"
 out="$root/core/src/main/resources/guidance"
 work="$root/target/guidance-src"
 
-skills=(ankka ankka-typescript ankka-entities ankka-views-consumers ankka-workflows ankka-agents ankka-endpoints)
+skills=(ankka ankka-rust ankka-entities ankka-views-consumers ankka-workflows ankka-agents ankka-endpoints)
 pages=(
   build/event-sourced-entities.md build/key-value-entities.md build/views.md build/consumers.md
   build/workflows.md build/timers.md build/http-endpoints.md build/agents.md build/autonomous-agents.md
   build/component-client.md build/topics.md build/streaming.md build/multi-agent-orchestration.md
   build/serialization.md build/testing.md
-  reference/typescript-sdk.md reference/limitations.md reference/error-codes.md
-  get-started/first-service-typescript.md
+  reference/rust-sdk.md reference/limitations.md reference/error-codes.md
+  get-started/first-service-rust.md
   concepts/polyglot.md concepts/wire-names.md concepts/consistency.md concepts/effects.md
   concepts/components.md
 )
