@@ -12,17 +12,7 @@ every attempt, and the core proves each version on a copy of the application bef
 one people use. Told more, the same application grows. Asked, the instance answers questions about
 itself from what it can read, and can change nothing while it does.
 
-```text
-builder ──request──► core ──proposal──► builder ──confirm──► core
-                                                             │
-          ┌──────────────────────────────────────────────────┘
-          ▼
-   Builder agent ──edits──► GitHub repository ──workflow: test, image──► ghcr.io
-          ▲                                                                 │
-          └──failures── core ◄──acceptance checks── proving copy ◄──deploy──┘
-                         │
-                         └──replace──► running application ◄── application users
-```
+![How ankka-forge builds an application. A builder, a person with no terminal and no code, tells the forge core what the system is for, in conversation. The core runs in an ankka project on your cluster, installed once by an operator, and the agent cannot change it. Inside the core, the Conversation answers the purpose with a proposal: the operations, what is left out, and the acceptance checks. When the builder confirms, the Builder agent writes code and tests into a GitHub repository, which holds the application's source and is written only by the forge. On every commit a workflow run tests the attempt and builds its image. The change, a durable workflow in the core, deploys that image to the proving copy, a second deployment of the application with data of its own, and runs the acceptance checks there; a failure goes back to the Builder agent. A proven version replaces the running application, one ankka service at its own address, which application users call without ever meeting the forge. Nothing is written or deployed until a proposal is confirmed, no version reaches people unproven, and the core runs none of the code the agent writes.](assets/diagrams/how-it-works.svg)
 
 ## What it promises
 
