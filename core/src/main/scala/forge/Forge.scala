@@ -1,6 +1,6 @@
 package forge
 
-import ankka.agent.{AgentRuntime, ModelProvider}
+import ankka.agent.{AgentRuntime, AnthropicProvider, ModelProvider}
 import ankka.core.ComponentDescriptor
 import ankka.http.{EndpointClients, HttpEndpoint, HttpServer}
 import ankka.runtime.{Ankka, AnkkaService, ProjectionRuntime, ServiceBuilder, TimerRuntime}
@@ -49,8 +49,8 @@ object Forge:
 
   /** The models: one each for the Builder, the Conversation and the judge, all with the core's key. */
   def models(config: Config): Wiring.ModelProviders =
-    val defaults = forge.agents.AnthropicModel.Defaults(maxTokens = 32000L)
-    def provider(name: String): ModelProvider = forge.agents.AnthropicModel.withApiKey(config.modelKey, name, defaults)
+    val defaults = AnthropicProvider.Defaults(maxTokens = 32000L)
+    def provider(name: String): ModelProvider = AnthropicProvider.withApiKey(config.modelKey, name, defaults)
     Wiring.ModelProviders(
       forge.agents.LoggingModel(provider(config.models.builder), "builder"),
       forge.agents.LoggingModel(provider(config.models.conversation), "conversation"),

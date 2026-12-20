@@ -10,7 +10,7 @@ everything else itself, once a builder confirms the first proposal.
 
 ## What you need
 
-- An ankka 0.9 installation, with the `ankka` CLI logged in to it as someone who can create an
+- An ankka 0.21 installation, with the `ankka` CLI logged in to it as someone who can create an
   organization. The installation must be able to pull images from `ghcr.io`.
 - `kubectl` access to the installation's cluster, to create Secrets: the platform has no command for
   them.

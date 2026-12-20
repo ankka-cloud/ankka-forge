@@ -13,8 +13,8 @@ import forge.Config
  */
 object Descriptors:
 
-  /** The protocol the template's SDK speaks (ankka 0.9.1). */
-  val Protocol = "1.2"
+  /** The protocol the template's SDK speaks (ankka 0.21.0). */
+  val Protocol = "1.24"
 
   enum Target:
     case Proving, Running

@@ -14,7 +14,7 @@ The SDK is on npm as [`ankka`](https://www.npmjs.com/package/ankka). Every ankka
 at the same version, so pin the version of the platform you deploy to:
 
 ```bash
-npm install ankka@0.6.0                                        # the SDK
+npm install ankka@0.20.1                                        # the SDK
 npm install -D testcontainers @testcontainers/postgresql        # only for the integration testkit
 ```
 
@@ -105,8 +105,10 @@ at compile time; `validate` reports every remaining problem at once.
 | In a handler | `this.state`, `this.entityId`, `this.context`, `this.effects`, `this.client` |
 | Effects | `persist(e, ...more)`, `persistAll(events)`, `deleteEntity()`, `expireAfter(d)`, then `.thenReply(s => r)`, `.thenReplyState()`, `.thenNoReply()`, `.deleteEntity()`, `.expireAfter(Duration)`; `reply(r)`, `error(msg, code)`, `noReply()` |
 | Types | a command returns `EventSourcedEffect<S, E, R>`; a query returns `ReadOnlyEffect<S, E, R>` |
+| Replication | `static readonly replicated = true`; effects `handOverTo(installation)`, `replicateTo(installation)`, `stopReplicatingTo(installation)`, alone or after `persist`; `this.context.installation`, `this.context.isHome`; `applyEvent(state, event, context?)`, whose `EventContext` has `installation`, `isLocal`, `sequence`; `EventSourcedTestKit.of(cls, id, client, { kind: "follower", home, installation })` and `kit.replay(events, writtenAt)` |
 
-See [Event sourced entities](../build/event-sourced-entities.md).
+See [Event sourced entities](../build/event-sourced-entities.md) and
+[Replicated entities](../concepts/replicated-entities.md).
 
 ## Key value entity
 
@@ -125,12 +127,23 @@ See [Key value entities](../build/key-value-entities.md).
 | Part | API |
 |---|---|
 | Base class | `View<E, Row>` |
-| Statics | `componentId`, `source` (a component class) or `topic`, `events`, `row`, optionally `queries` (`["get", "all"]` by default) |
+| Statics | `componentId`, `source` (a component class) or `topic`, `events`, `row`, optionally `queries` (`["get", "all"]` by default), `declared` (`declaredQuery(name, statement)`) and `version` |
 | Must define | `onChange(event): ViewEffect<Row>` |
 | May override | `onDelete(): ViewEffect<Row>`, which deletes the row by default |
-| In a handler | `this.row` (the current row or `null`), `this.subject`, `this.metadata`, `this.effects` |
+| In a handler | `this.row` (the current row or `null`), `this.subject`, `this.metadata`, `this.standing` (a workflow source's `Standing`, else `undefined`), `this.effects` |
 | Effects | `updateRow(row)`, `deleteRow()`, `ignore()` |
-| Querying | `client.views.get(viewId, key, Row)`, `client.views.all(viewId, Row)`, `client.views.query(viewId, name, key, Row)` |
+| Querying | `client.views.get(viewId, key, Row)`, `client.views.all(viewId, Row)`, `client.views.query(viewId, name, key, Row)`, `client.views.ask(viewId, name, values, Row, limit?)` |
+| Table name | `tableOf(componentId)`, for a statement to name |
+
+## Keyed view
+
+| Part | API |
+|---|---|
+| Base class | `KeyedView<Row>` |
+| Statics | `componentId`, `row`, `sources` (`on(Entity, Events, handler, { deleted? })` each), optionally `declared` and `version` |
+| In a handler | `this.subject`, `this.metadata`, `this.rows.get(key)`, `this.rows.ask(name, values)`, `this.effects` |
+| Effects | `updateRow(key, row)`, `deleteRow(key)`, `updateRows(...)`, `deleteRows(keys)`, `ignore()`, `all(...)` to combine |
+| Testing | `KeyedViewTestKit.of(View)` |
 
 See [Views](../build/views.md).
 
@@ -139,14 +152,45 @@ See [Views](../build/views.md).
 | Part | API |
 |---|---|
 | Base class | `Consumer<M, Out>` |
-| Statics | `componentId`, `source` or `topic`, `message`; to publish, `producesTo` and `out` |
+| Statics | `componentId`, `source` or `topic`, `message`; for a topic, `startFrom`, `contract`, `broker`, `parallel`; to publish, `producesTo` (a topic, or a `Publication` with its contract and broker) and `out` |
 | Must define | `onMessage(message): ConsumerEffect<Out>` |
 | May override | `onDelete()`, which ignores by default |
-| In a handler | `this.subject`, `this.metadata`, `this.client`, `this.effects` |
-| Effects | `produce(out, metadata?)`, `done()`, `ignore()` |
+| In a handler | `this.subject`, `this.sequenceNumber`, `this.metadata`, `this.standing` (a workflow source's `Standing`, else `undefined`), `this.installation`, `this.localOrigin`, `this.client`, `this.effects` |
+| Replicated sources | `static readonly mirroredChanges = true` gives a consumer that publishes changes written at other installations too |
+| Effects | `produce(out, metadata?)`, `produceAll(messages)`, `done()`, `ignore()` |
+| One of several messages | `{ payload, key?, metadata? }`; `key` is a record key other than the message's subject |
 
 Delivery is at least once. A consumer that produces needs `ANKKA_KAFKA_BOOTSTRAP_SERVERS` on the sidecar.
-See [Consumers](../build/consumers.md).
+`produceAll` publishes its messages in order, and the change is handled when the broker has accepted all
+of them; an empty list is handled at once. See [Consumers](../build/consumers.md).
+
+## Graph consumer
+
+A consumer that publishes its source as graph deltas. It is registered as a consumer and can publish
+nothing but deltas.
+
+| Part | API |
+|---|---|
+| Base class | `GraphConsumer<M>` |
+| Statics | `componentId`, `source` or `topic`, `message`, `producesTo`; `contract`, `broker`, `parallel` for a topic; no `out` |
+| Must define | `onMessage(message): GraphEffect`, which may be `async` |
+| May override | `onDelete()`, which ignores by default |
+| In a handler | `this.subject`, `this.sequenceNumber`, `this.metadata`, `this.client`, `this.graph`, `this.effects` |
+| Elements | `this.graph.node(id, { labels?, properties?, version? })`, `edge(id, { type, from, to, properties?, version? })`, `tombstoneNode(id, { version? })`, `tombstoneEdge(id, { type, from, to, version? })` |
+| Effects | `this.effects.publish(elements)`, `done()`, `ignore()` |
+| A refusal | `GraphError`, whose `why` names the rule broken |
+
+| Export | What it is |
+|---|---|
+| `Element`, `Delta` | An element as described, and an element at a version: what is published and read |
+| `readDelta(value, key?)` | Reads a record's value into a `Delta`; given a key, also checks it is the delta's element key. Throws, naming the fault. |
+| `graphDeltaCodec` | The delta codec, under the manifest `ankka.graph-delta.v1`: a `message` shape for a consumer that reads a delta topic |
+| `nodeKey(id)`, `edgeKey(id)`, `elementKey(element)`, `GRAPH_DELTA_SCHEMA` | The element keys and the contract's name |
+
+A property value is a `string`, a `boolean`, a `number`, a `bigint`, or an array of one of those. An
+integral `number` must be a safe integer and is published as an integer; larger integers are `bigint`,
+and the reader returns an integer past 2⁵³ as one. A version is a safe-integer `number` or a `bigint`. See
+[Publish a graph](../build/graph.md).
 
 ## Workflow
 
@@ -173,26 +217,33 @@ name, and its input is encoded with that step's declared shape. See [Workflows](
 | Base class | `TimedAction` |
 | Statics | `componentId`, `actions` |
 | Declarations | `action(name, input?, run)` |
-| In a handler | `this.metadata` (`ankka.timer`, `ankka.attempts`), `this.client`, `this.effects` |
+| In a handler | `this.metadata` (`ankka.timer`, `ankka.attempts`, `ankka.due`), `this.dueTime` (a `Date`), `this.client`, `this.effects` |
 | Effects | `done()`, `fail(msg, code)` |
-| Scheduling | `await client.timers.schedule(timerId, Duration, { component: Cls, handler: Cls.actions.name }, input)`, or by name `{ kind: "timed-action", componentId, name, input: Shape }`; `await client.timers.cancel(timerId)` |
+| Scheduling | `await client.timers.schedule(timerId, Duration, { component: Cls, handler: Cls.actions.name }, input)`, or by name `{ kind: "timed-action", componentId, name, input: Shape }`; `await client.timers.scheduleRecurring(timerId, delay, period, { component: Cls, handler: Cls.actions.name }, input)`, or by name `{ componentId, name, input: Shape }`; `await client.timers.cancel(timerId)` |
 
-Scheduling twice under one id replaces the earlier timer. See [Timers](../build/timers.md).
+Scheduling twice under one id replaces the earlier timer, except that a recurring timer set again for
+the same handler with the same period keeps its next due time. See [Timers](../build/timers.md).
 
 ## Agent
 
 | Part | API |
 |---|---|
 | Base class | `Agent` |
-| Statics | `componentId`, `handlers`, optionally `role`, `maxToolCallSteps`, `tools`, `guardrails` |
-| Declarations | `command(...)` and `stream(name, input?, run)` in `handlers`; `tool(name, description, Input, run)` in `tools`; `guardrail(name, check)` in `guardrails` |
+| Statics | `componentId`, `handlers`, optionally `role`, `maxToolCallSteps`, `tools`, `guardrails`, `mcpServers`, `resultGuardrails` |
+| Declarations | `command(...)` and `stream(name, input?, run)` in `handlers`; `tool(name, description, Input, run, { approval })` in `tools`; `guardrail(name, check)` in `guardrails`; `mcpServer(name, { url, service, project, path, headers, approval })` in `mcpServers`; `resultGuardrail(name, (tool, text) => …)` in `resultGuardrails` |
+| Approval | `{ approval: true }`, or `{ approval: { withinMs } }` for a time limit |
+| Calling | `.ask(input)` → `{ kind: "answered", value }` or `{ kind: "awaiting-approval", requests }`; `.decide(approvalId, { approved, by, note })`, answered as `ask`; `.streamParts(input)`; `.invoke` and `.stream` reject with `ApprovalAwaited` |
 | In a handler | `this.sessionId`, `this.metadata`, `this.client`, `this.effects` |
 | Effects | `systemMessage(t)`, `userMessage(t)`, `model(name)`, then `.withModel(name)`, `.withContext(t)`, `.memory(bool)`, `.tools(...names)`, `.guardrails(...names)`, `.thenReply()`, `.thenReplyJson<R>()`; `error(msg, code)` |
 
 A handler returns a plan; the sidecar runs the model loop, calls tools back in the process with the model's
 arguments decoded by the tool's input shape, and checks guardrails. A tool's input shape is also the JSON
-Schema the model sees. A guardrail's `check(stage, text)` returns `null` to pass or a reason to block.
-See [Agents](../build/agents.md).
+Schema the model sees. A guardrail's `check(stage, text)` returns `null` to pass or a reason to block. The
+sidecar connects to the MCP servers and enforces approval, so the process never runs a server's tool nor a
+tool that awaits a decision. The unit kit takes scripted servers, `AgentTestKit.of(Agent, sessionId, model,
+client, { mcp })`; `ask` answers text and rejects with `ApprovalAwaited` when the turn waits, `outcome`
+answers the outcome, and `decide` goes on. See [Agents](../build/agents.md) and
+[MCP servers](../build/mcp-servers.md).
 
 ## Autonomous agent
 
@@ -200,9 +251,9 @@ See [Agents](../build/agents.md).
 |---|---|
 | Task type | `taskType(name, description, { result: Schema, rules: [taskRule(name, check)] })`; a check returns `accepted()` or `rejected(reason)` |
 | Base class | `AutonomousAgent` |
-| Statics | `componentId`, `description`, `accepts: [taskAcceptance(type, { maxIterations })]`, optionally `instructions`, `tools`, `guardrails`, `model`, `settings` |
+| Statics | `componentId`, `description`, `accepts: [taskAcceptance(type, { maxIterations })]`, optionally `instructions`, `tools`, `guardrails`, `model`, `settings`, `mcpServers`, `resultGuardrails` |
 | In a tool | `this.client`, `this.taskId` |
-| Calling | `client.tasks.create(type, instructions, { id, attachments, dependsOn })`; `client.forTask(id).get(type)`, `.wait(type)`, `.cancel()`; `client.forAutonomousAgent(Agent, instanceId).assign(...)`, `.suspend()`, `.resume()`, `.terminate()`, `.state()`, `.notifications()`; `client.forAutonomousAgent(Agent).runSingleTask(type, instructions)` |
+| Calling | `client.tasks.create(type, instructions, { id, attachments, dependsOn })`; `client.forTask(id).get(type)`, `.wait(type)`, `.cancel()`; `client.forAutonomousAgent(Agent, instanceId).assign(...)`, `.suspend()`, `.resume()`, `.terminate()`, `.state()` (with `awaiting`), `.notifications()`, `.decide(approvalId, { approved, by, note })`; `client.forAutonomousAgent(Agent).runSingleTask(type, instructions)` |
 
 The TypeScript SDK declares autonomous agents and calls them. Its unit testkit does not yet script one:
 test an autonomous agent's behaviour end to end, through a sidecar with `ANKKA_MODEL_SCRIPT`. See
@@ -212,12 +263,14 @@ test an autonomous agent's behaviour end to end, through a sidecar with `ANKKA_M
 
 | Part | API |
 |---|---|
+| Named events | an `sse` handler may yield `sseEvent(name, value)` among its text, sent as an event of that name with the value as JSON (protocol 1.11) |
 | Base class | `Endpoint` |
 | Statics | `prefix`, `acl` (required: `Acl.allowAll`, `Acl.denyAll`, `Acl.authenticated` or `Acl.allowCallers(...)`), `routes` |
-| Declarations | `get(template, reply, run, options?)`, `post`/`put`/`patch`/`del(template, body?, reply, run, options?)`, `sse(template, run, options?)`; `options` may carry `acl` for that route alone and `params` schemas narrowing path parameters |
+| Declarations | `get(template, reply, run, options?)`, `post`/`put`/`patch`/`del(template, body?, reply, run, options?)`, `sse(template, run, options?)`, `socket(template, (self, req, socket) => Promise<void>, options?)`; `options` may carry `acl` for that route alone and `params` schemas narrowing path parameters |
+| A socket | `for await (const text of socket)`, `await socket.receive()` (`undefined` once closed), `await socket.send(text)`, which rejects with `SocketClosed` once closed; testing, `EndpointTestKit.socket(path, frames)` answers what the handler sent and how it ended |
 | Handlers | `(self, req, body) => reply`, sync or `async`; `req.params` is typed from the template; the return value is encoded with the reply shape, `done` or `undefined` answers 204 |
-| Callers | `Callers.internet`, `Callers.service(name, { project })`, `Callers.anyInProject`, `Callers.self` |
-| In a handler | `this.request`: `params`, `query.get`/`getAll`, `headers.get`, `principal`, `metadata`, `caller` (`{ kind: "gateway" }`, `{ kind: "service", project, name }` or `{ kind: "local" }`); `this.client`, scoped to the request |
+| Callers | `Callers.internet`, `Callers.service(name, { project })`, `Callers.anyInProject`, `Callers.self`, `Callers.granted`; a request's `caller.kind` is `gateway`, `service`, `machine` or `local` |
+| In a handler | `this.request`: `params`, `query.get`/`getAll`, `headers.get`, `principal` (`subject`, `name`, `email`, `emailVerified`, `roles`, `claims`, `issuer`), `metadata`, `caller` (`{ kind: "gateway" }`, `{ kind: "service", project, name }` or `{ kind: "local" }`); `this.client`, scoped to the request |
 | Errors | `throw new HttpProblem(status, message)`; a `CommandError` from a call answers with its code's status |
 
 The process never binds an HTTP port: the sidecar serves the routes and forwards each request. `acl` is
@@ -240,7 +293,8 @@ for await (const token of this.client.forAgent("assistant", session).call("chat"
 | Any component, typed | `client.of(Cls, entityId).call(Cls.handlers.name)` |
 | Event sourced entity | `client.forEventSourcedEntity(componentId, entityId)` |
 | Key value entity | `client.forKeyValueEntity(componentId, entityId)` |
-| Workflow | `client.forWorkflow(componentId, workflowId)` |
+| Workflow | `client.forWorkflow(componentId, workflowId)`; `client.of(Cls, id).awaitEnd(timeoutMillis)` waits for its end, `.awaitEndParts(timeoutMillis)` as parts for an `sse` route (`awaitPartJson` renders one), and `.call(Cls.handlers.name).thenAwaitEnd(timeoutMillis).invoke(input)` starts and waits as one call; `client.of(Cls, id).lifecycle()` answers its standing (`status`, `pendingStep`, `retries`, `failure`), the runtime's own read, which runs no handler |
+| A replicated copy | `client.of(Cls, id).replication()` answers how this installation's copy stands (`home`, `replicationSet`, `pendingHandover`, `conflict`, `position`); an entity that is not replicated rejects with `CommandError`, `NOT_FOUND`. Both reads need a sidecar at protocol 1.24; an older one rejects with `CommandError`, `UNAVAILABLE`, naming 1.24 |
 | Agent | `client.forAgent(componentId, sessionId)` |
 
 `.call(...)` gives an invocation: `await invocation.invoke(input)`, or `for await (const token of
@@ -249,6 +303,33 @@ invocation.stream(input))` for a streaming agent handler. A refusal rejects with
 a child span; `client.withMetadata(md)` scopes a client by hand. See
 [Calling components](../build/component-client.md).
 
+## Secret store
+
+The service's secret store, for a value it must keep and never record, such as a credential a person
+gave it ([Secrets a service keeps](../build/secrets.md)). The consumer, graph consumer, timed action,
+agent, autonomous agent and endpoint classes have `secrets`, and a workflow has it in a step; the two
+entity classes and `View` have no such property, so reaching for one is a type error. `await
+this.secrets.put(name, value)`, `await this.secrets.get(name)` (the value, or `undefined`) and `await
+this.secrets.delete(name)`. A refusal is a `CommandError` with the runtime's code.
+
+The runtime beside the process holds the store and its key; the process never sees the key. For a unit
+test, assign `component.secrets = new InMemorySecrets()`; `noSecrets()` is a store whose every call
+throws. The integration test kit puts a generated `ANKKA_SECRET_KEY` on the runtime it starts. Needs
+protocol 1.4: an earlier runtime is reported as too old for the store.
+
+
+## Other services
+
+The consumer, graph consumer, timed action, agent, autonomous agent and endpoint classes call another
+service as this one through `this.services`, and a workflow in a step; the two entity classes and `View`
+have no such property. `this.services.service("orders")` or `this.services.service("billing",
+"invoices")` answers a client with `get(path, returns)`, `getText(path)`, `post(path, body, { body,
+returns })`, `put(…)`, `delete(path)` and `request(method, path, { body, contentType, headers })`. No
+answer is `ServiceUnresolvable`, `ServiceIdentityMismatch` or `ServiceUnanswered`; an answer outside 2xx to
+a typed helper is `ServiceCallFailed`; all four extend `ServiceError`. For a unit test, assign
+`component.services = new ScriptedServices()`; `noServices()` throws on every call. Needs protocol 1.8:
+an earlier runtime is reported as too old to call another service. See
+[Calling other services](../build/calling-services.md).
 ## Running a service
 
 ```ts
@@ -272,10 +353,12 @@ repository. `Ankka.service().spec()` returns what discovery will say without lis
 | `KeyValueTestKit.of(Cls, id)` | `ankka/testkit` | One key value entity. |
 | `WorkflowTestKit.of(Cls, id)` | `ankka/testkit` | One workflow: `call`, `runStep`, `runUntilEnd` (stops at a pause), `resume`, `progress`. |
 | `ViewTestKit.of(Cls)` | `ankka/testkit` | A view's `onChange(key, event)` and `onDelete(key)`, and the rows. |
-| `ConsumerTestKit.of(Cls)` | `ankka/testkit` | A consumer's `onMessage` and `onDelete`, and what it `produced`. |
+| `ConsumerTestKit.of(Cls, client?)` | `ankka/testkit` | A consumer's `onMessage(message, subject, metadata)` and `onDelete`, and what it `produced`: each message's `payload`, `metadata` and the record `key` it named. |
+| `GraphConsumerTestKit.of(Cls, client?)` | `ankka/testkit` | A graph consumer's `onMessage(message, { subject, sequence })` and `onDelete({ subject, sequence })`, each returning the `Delta`s published, read back from their bytes. |
 | `TimedActionTestKit.of(Cls)` | `ankka/testkit` | A timed action's handlers. |
 | `AgentTestKit.of(Cls, sessionId, new ScriptedModel())` | `ankka/testkit` | An agent's plan, tools and guardrails, against a scripted model that fails when the script runs out. |
 | `EndpointTestKit.of(Cls)` | `ankka/testkit` | An endpoint's routes by path, with no sidecar. |
+| `stubClient({ lifecycle: [[Cls, id, {…}]], replication: [[Cls, id, {…}]] })` | `ankka/testkit` | What a read of a workflow's standing or a copy's status answers, passed as a kit's `client`; a read it was not given throws, naming it. |
 | `AnkkaTestKit.start(service)` | `ankka/testkit` | The whole service through the real sidecar image and a throwaway Postgres. `restart()` starts a new sidecar on the same database. |
 
 Unit testkits need nothing running and still round-trip every value through its codec. They depend on no

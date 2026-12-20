@@ -82,6 +82,10 @@ lockfile cannot be regenerated without a shell. Write what you need.
 Every topic name comes from `topic("name")` in `forge/topics.ts`: `static readonly topic =
 topic("deliveries")`. A topic named as a plain string is refused by the guard.
 
+A consumer or a view that reads a topic also says where it starts: `static readonly startFrom =
+StartFrom.earliest` (`StartFrom` is from `ankka`), or `StartFrom.latest` for only what is published
+from then on. Without it the service does not start.
+
 ### Stored data
 
 Data people stored through an earlier version must stay readable by yours, and the forge checks it.

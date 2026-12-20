@@ -65,6 +65,9 @@ extra:
   # What ankka's docs tool needs to know about this repository. The tool is ankka's; the rules are on
   # docs/contributing/documentation.md.
   docs:
+    # The documentation job is this repository's own: the site is built and kept as an artifact, not published.
+    kept:
+      job: false
     facets:
       languages: [scala, typescript]
     skills:

@@ -3,6 +3,6 @@
   "service": {
     "image": "application:latest",
     "hosting": "process",
-    "protocol": "1.2"
+    "protocol": "1.24"
   }
 }

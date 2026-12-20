@@ -66,10 +66,3 @@ someone without `forge-application-user`. Both are the access check working.
 A credential saved with a trailing newline breaks the HTTP header it is sent in. The core trims what it
 reads, but the application's sidecar reads `forge-application`'s `model-key` as it is. Write credentials
 to files with no newline (`printf %s "$KEY" > model-key`) before creating the Secrets.
-
-## The application's agents get no tool arguments
-
-ankka 0.9.1's Anthropic model provider reads a tool call's input in a form that is not JSON, so every
-real tool call reaches its tool with no arguments. The core carries its own corrected provider, so the
-core's agents are not affected. The application's agents run in ankka's TypeScript sidecar, which uses
-the platform's provider and has the fault until the platform releases a fix.

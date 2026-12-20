@@ -1,22 +1,22 @@
 ---
 title: Upgrade the platform
-description: Move the core and the application template to a new ankka release — the SDK and runtime versions, the rendered template, the Builder agent's guidance, and the model provider copy.
+description: Move the core and the application template to a new ankka release — the SDK and runtime versions, the rendered template, and the Builder agent's guidance.
 kind: contributing
 related: [contributing/development.md, reference/application-repository.md]
 ---
 
 # Upgrade the platform
 
-The forge depends on one ankka release in four places: the core's SDK and runtime, the application
-template rendered from the platform's TypeScript project template, the platform guidance the Builder
-agent reads, and the core's own copy of the Anthropic model provider. An upgrade moves all four
-together, so the agent is taught the SDK the template installs.
+The forge depends on one ankka release in three places: the core's SDK and runtime, the application
+template rendered from the platform's TypeScript project template, and the platform guidance the Builder
+agent reads. An upgrade moves all three together, so the agent is taught the SDK the template installs.
 
 ## 1. The core
 
-Raise the ankka version in `core/build.sbt` and the `runtime` in `deploy/service.json`, then run the
-core's tests. `core/src/main/resources/application.conf` overrides two platform settings, the ask timeout
-and the idle passivation timeout; check that both still exist under the same names.
+Raise the ankka version in `core/build.sbt`, the `runtime` in `deploy/service.json` and `Protocol` in
+`Descriptors.scala` (the sidecar protocol the template's SDK speaks), then run the core's tests.
+`core/src/main/resources/application.conf` overrides two platform settings, the ask timeout and the
+idle passivation timeout; check that both still exist under the same names.
 
 ## 2. The template
 
@@ -61,11 +61,3 @@ It writes the seven skills that apply to a TypeScript service under
 The Builder agent's own instructions, `core/src/main/resources/instructions/builder.md`, teach by
 example. `tools/check-builder-examples.sh` writes every example into a copy of the template and
 type-checks and tests it, so an SDK change that breaks an example fails CI.
-
-## 4. The model provider
-
-`core/src/main/scala/forge/agents/AnthropicModel.scala` is a copy of the platform's Anthropic provider
-with one correction: a tool call's input is rendered with the Anthropic SDK's JSON mapper, because the
-platform's 0.9.1 provider renders it in a form that is not JSON and every real tool call reaches its tool
-with no arguments. When a release fixes that, delete the copy and use the platform's provider in
-`Forge.scala`; `AnthropicModelSuite` shows whether a release's provider keeps tool arguments.

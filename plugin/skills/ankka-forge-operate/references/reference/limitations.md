@@ -67,9 +67,6 @@ Source: https://forge.ankka.cloud/reference/limitations/
 
 ## The platform
 
-- **ankka 0.9.1's Anthropic provider gives real tool calls empty arguments.** The core carries a
-  corrected copy; the application's agents, which run in the platform's sidecar, have the fault until the
-  platform is fixed.
 - **Credentials reach the cluster by `kubectl`.** The platform has no command for Secrets.
 - **The core depends on GitHub being reachable.** A change waits and retries, and fails naming GitHub if
   it gives up.

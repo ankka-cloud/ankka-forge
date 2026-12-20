@@ -4,7 +4,7 @@
 // The ankka release this build depends on. The application's template (../application-template)
 // and the agent's guidance (src/main/resources/guidance) are taken from the same release; upgrading
 // is changing this and re-running tools/render-template.sh and tools/fetch-guidance.sh.
-val ankkaVersion = "0.9.1"
+val ankkaVersion = "0.21.0"
 
 lazy val root = project
   .in(file("."))
@@ -13,6 +13,8 @@ lazy val root = project
     name         := "ankka-forge",
     organization := "cloud.ankka",
     scalaVersion := "3.9.0",
+    // ankka's libraries are published here, not to Maven Central.
+    resolvers += "ankka" at "https://maven.ankka.cloud",
     scalacOptions ++= Seq("-deprecation", "-feature", "-Wunused:all"),
     libraryDependencies ++= Seq(
       "cloud.ankka" %% "ankka-sdk"              % ankkaVersion,

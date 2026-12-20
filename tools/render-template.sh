@@ -16,20 +16,23 @@ init=false
 if [[ "${1:-}" == "--init" ]]; then init=true; shift; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 ankka="${1:-$root/../ankka}"
-version="${2:-0.9.1}"
-protocol="${PROTOCOL_VERSION:-1.2}"
+version="${2:-0.21.0}"
+protocol="${PROTOCOL_VERSION:-1.24}"
 name="application"
 
 out="$root/target/template-base"
 rm -rf "$out"; mkdir -p "$out"
 
 files=$(git -C "$ankka" ls-tree -r --name-only "v$version" \
-  cli/src/main/templates/typescript cli/src/main/templates/common)
+  cli/src/main/templates/typescript cli/src/main/templates/common-service cli/src/main/templates/common)
 for f in $files; do
   rel="${f#cli/src/main/templates/typescript/}"
+  rel="${rel#cli/src/main/templates/common-service/}"
   rel="${rel#cli/src/main/templates/common/}"
   case "$rel" in
     .github/workflows/deploy.yml|src/*|test/*|.mcp.json|.claude/*) continue ;;
+    # People's commit rules and the scaffold's own bookkeeping: only the core commits here.
+    .githooks/*|.github/pull_request_template.md|.scaffold-modes) continue ;;
   esac
   mkdir -p "$out/$(dirname "$rel")"
   git -C "$ankka" show "v$version:$f" \
