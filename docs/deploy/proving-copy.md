@@ -28,7 +28,7 @@ Set the variable in the core's descriptor and redeploy:
 ```
 
 ```bash
-ankka services deploy forge <image> -f deploy/service.json --project <project>
+ankka services deploy forge <image> -f service.json --project <project>
 ```
 
 Do it while no change is in progress. The new epoch takes effect when the next change reaches

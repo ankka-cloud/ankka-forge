@@ -1,0 +1,194 @@
+name: release
+
+# A tag is a release, and only a tag publishes anything. `v0.1.0` publishes three things:
+#
+#   release-page   the tag's GitHub release, with the core's descriptor of that version attached
+#   image          the core, to ghcr.io/ankka-cloud/ankka-forge:<version> and :latest
+#   marketplace    the documentation as a Claude Code plugin, to ankka-cloud/ankka-marketplace
+#
+# The documentation site is not here: docs.yml publishes it, at the same tag. The application
+# template and the Builder's guidance are inside the image, and have no version of their own.
+#
+# A tag with a hyphen (v0.2.0-rc.1) is a pre-release: it gets the release page, marked as one, and
+# nothing else. Nothing reaches a registry, because nothing published can be replaced.
+#
+# What has to exist outside this repository, once:
+#   RELEASE_APP_PRIVATE_KEY and the variable RELEASE_APP_CLIENT_ID
+#       the organisation's, given to this repository: the ankka-release GitHub App, which pushes to
+#       ankka-cloud/ankka-marketplace (release-access.yml)
+#   the package ankka-forge on ghcr.io made public, after its first push: a new package is private,
+#       and a private image is one nobody can run
+#
+# The version is the tag's and comes from git, never from a file: sbt-dynver reads it, and the image
+# job refuses a build whose version is not the tag's.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  access:
+    # Before anything is published: the secrets are set and the app may push where this release pushes.
+    uses: ./.github/workflows/release-access.yml
+    secrets: inherit
+
+  release-page:
+    # Created first, so the image job has somewhere to attach to. A re-run finds the release and
+    # leaves it.
+    needs: access
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME exists"
+          else
+            prerelease=()
+            [[ "$GITHUB_REF_NAME" == *-* ]] && prerelease=(--prerelease)
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "ankka-forge $version" --generate-notes "${prerelease[@]}"
+          fi
+
+  image:
+    # The core's image to GitHub Container Registry, tagged with the release version and `latest`,
+    # pushed with the workflow's own token. The image carries org.opencontainers.image.source naming
+    # this repository (core/build.sbt), which links the package to it. Then the descriptor a
+    # deployment of this version starts from is attached to the release.
+    if: ${{ !contains(github.ref_name, '-') }}
+    needs: release-page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write   # the release's asset
+      packages: write   # the image, to this repository's packages on ghcr.io
+    env:
+      DOCKER_REPOSITORY: ghcr.io/ankka-cloud
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # dynver needs the tags: Docker / version is the release version
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - uses: ./.github/actions/maven-central-mirror
+      - name: The version is the tag's, from a clean tree, or nothing is published
+        run: |
+          set -euo pipefail
+          git update-index -q --refresh
+          git diff-index --quiet HEAD -- || { echo "::error::working tree is dirty"; git status --porcelain; exit 1; }
+          version="${GITHUB_REF_NAME#v}"
+          image="$DOCKER_REPOSITORY/ankka-forge:$version"
+          sbt -batch deployDescriptor
+          grep -n "\"image\": \"$image\"" target/deploy/service.json || { echo "::error::the descriptor does not name $image"; cat target/deploy/service.json; exit 1; }
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the image
+        run: sbt -batch Docker/publish
+      - name: The image pushed is the tag's
+        run: docker manifest inspect "$DOCKER_REPOSITORY/ankka-forge:${GITHUB_REF_NAME#v}" >/dev/null
+      - name: Attach the descriptor to the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Where the instance runs and whose repository it writes are the operator's to say, so those
+          # placeholders are left in; the install page says how they are filled.
+          asset="$RUNNER_TEMP/ankka-forge-${GITHUB_REF_NAME#v}-service.json"
+          cp target/deploy/service.json "$asset"
+          gh release upload "$GITHUB_REF_NAME" "$asset" --clobber
+
+  marketplace:
+    # The Claude Code marketplace is ankka-cloud/ankka-marketplace, one plugin per project.
+    # This job clones it, replaces `plugins/ankka-forge/` with the rendered plugin, writes this
+    # project's entry into the manifest's `plugins` list without touching the others, and pushes an
+    # ordinary commit — never a force push, which would erase the other projects' plugins. The
+    # manifest's name, owner and description, and the README, are ankka's, published by ankka's own
+    # release.
+    #
+    # It pushes as the ankka-release GitHub App (release-access.yml), because the workflow's own token has
+    # no access to another repository.
+    needs: access
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # With credentials persisted, git would use the workflow's own token for every github.com
+          # URL and the push below would authenticate as github-actions[bot] and be refused.
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      # The committed plugin must be the one the pages render to: a stale plugin is a failed
+      # release, not a stale marketplace.
+      - run: uv run --project tools/docs docs check
+      - name: A token for ankka-cloud/ankka-marketplace
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ankka-cloud
+          repositories: ankka-marketplace
+          permission-contents: write
+      - env:
+          RELEASE_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          remote="https://x-access-token:${RELEASE_TOKEN}@github.com/ankka-cloud/ankka-marketplace.git"
+          # The plugin's version is the release whose documentation it carries: 0.0.0 in the tree,
+          # written here, so no tracked file is rewritten by the build.
+          sed -i "s/\"version\": \"0.0.0\"/\"version\": \"$version\"/" plugin/.claude-plugin/plugin.json
+          grep -n "\"version\": \"$version\"" plugin/.claude-plugin/plugin.json
+          # A full clone, not --depth 1: when another project's release lands between the clone and the push,
+          # the retry rebases, and git refuses to push a tag from a shallow clone across that boundary.
+          git clone "$remote" "$RUNNER_TEMP/marketplace"
+          cd "$RUNNER_TEMP/marketplace"
+          git config user.name "ankka-forge release"
+          git config user.email "release@ankka-forge.invalid"
+          rm -rf plugins/ankka-forge
+          mkdir -p plugins
+          cp -R "$GITHUB_WORKSPACE/plugin" plugins/ankka-forge
+          # The entry is the plugin's own manifest, as the marketplace lists it; every other entry is
+          # another project's and is kept as found. The list is sorted so the file is the same
+          # whichever project released last.
+          entry="$(jq -c '{name, source: ("./plugins/" + .name), description, version}' plugins/ankka-forge/.claude-plugin/plugin.json)"
+          jq --argjson entry "$entry" \
+            '.plugins = ([.plugins[] | select(.name != $entry.name)] + [$entry] | sort_by(.name))' \
+            .claude-plugin/marketplace.json > "$RUNNER_TEMP/manifest.json"
+          mv "$RUNNER_TEMP/manifest.json" .claude-plugin/marketplace.json
+          jq . .claude-plugin/marketplace.json
+          git add -A
+          # A re-run of the tag finds the marketplace already holding this version: nothing to
+          # commit, and that is success.
+          if git diff --cached --quiet; then
+            echo "the marketplace already holds ankka-forge $version"
+          else
+            git commit -m "ankka-forge $version"
+            # Another project's release may have pushed since the clone; rebase onto it and try again.
+            for attempt in 1 2 3; do
+              git push "$remote" HEAD:main && break
+              [ "$attempt" = 3 ] && exit 1
+              git pull --rebase "$remote" main
+            done
+          fi
+          git tag -f "ankka-forge-${GITHUB_REF_NAME}"
+          git push --force "$remote" "ankka-forge-${GITHUB_REF_NAME}"

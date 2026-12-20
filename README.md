@@ -51,10 +51,10 @@ application. [How a change runs](docs/concepts/changes.md) follows one from prop
 
 ## Where it is
 
-Nothing is released yet: there is no tag and no published image, and an instance is built from this
-repository. The first instance built a small shop's stock room from a two-sentence request in 14
-minutes and four provings. It wrote TypeScript. The forge now writes Rust, and that is tested here but
-has not yet been run on an installation.
+It is early. A [release](https://github.com/ankka-cloud/ankka-forge/releases) is the core's image and
+the descriptor to deploy it with. The first instance built a small shop's stock room from a
+two-sentence request in 14 minutes and four provings. It wrote TypeScript. The forge now writes Rust,
+and that is tested here but has not yet been run on an installation.
 
 What an instance does today, and what it does not:
 
@@ -79,8 +79,8 @@ The documentation is in [`docs/`](docs/), plain Markdown that reads on GitHub. S
 uv run --project tools/docs docs serve
 ```
 
-The docs workflow also builds the site on every push to `main` and keeps it as the run's `docs-site`
-artifact. The specification, plan and design the forge was built from are in
+A release publishes the same site at [forge.ankka.cloud](https://forge.ankka.cloud/). The specification,
+plan and design the forge was built from are in
 [`specs/001-describe-build-deploy/`](specs/001-describe-build-deploy/).
 
 ## What is here
@@ -89,7 +89,7 @@ artifact. The specification, plan and design the forge was built from are in
 |---|---|
 | `core/` | The core: a Scala ankka service. `sbt test` |
 | `application-template/` | The first commit of every application's repository: the platform's Rust template plus the fixed parts in the `forge` crate. `cargo test --workspace` |
-| `deploy/` | The core's descriptor, `service.json`, to fill in |
+| `deploy/` | The core's descriptor, `service.json`; a release attaches it with its image filled in |
 | `tools/` | `render-template.sh` and `fetch-guidance.sh` for a platform upgrade, `check-builder-examples.sh`, and the docs tool's project |
 | `docs/`, `mkdocs.yml` | The documentation |
 | `plugin/` | A Claude Code plugin with the documentation's skills, rendered from `tools/docs/skill/` |

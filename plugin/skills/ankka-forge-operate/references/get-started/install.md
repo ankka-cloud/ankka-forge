@@ -10,14 +10,15 @@ everything else itself, once a builder confirms the first proposal.
 
 ## What you need
 
-- An ankka 0.21 installation, with the `ankka` CLI logged in to it as someone who can create an
+- An ankka 0.22 installation, with the `ankka` CLI logged in to it as someone who can create an
   organization. The installation must be able to pull images from `ghcr.io`.
 - `kubectl` access to the installation's cluster, to create Secrets: the platform has no command for
   them.
 - Administrator access to the installation's identity provider (Keycloak, realm `ankka`).
 - A GitHub account or organization the repository will be created in.
 - Two Anthropic API keys: one for the core's agents, one for the agents the application may have.
-- The core's image, built from this repository: [Deploy the core](../deploy/deploy-the-core.md#build-the-image).
+- The core's descriptor, `ankka-forge-<version>-service.json`, from a
+  [release](https://github.com/ankka-cloud/ankka-forge/releases). It names the core's image.
 
 ## 1. Make an organization and a project
 
@@ -50,12 +51,11 @@ both roles while you are there.
 ## 4. Deploy the core once
 
 A project's Kubernetes namespace, `ankka-<project>`, exists only after its first service is applied, so
-the core goes first and its Secrets second. Fill in the placeholders in
-[`deploy/service.json`](https://github.com/ankka-cloud/ankka-forge/blob/main/deploy/service.json)
-and deploy it:
+the core goes first and its Secrets second. Save the
+release's descriptor as `service.json`, fill in the placeholders in angle brackets and deploy it:
 
 ```bash
-ankka services deploy forge <image> -f deploy/service.json --project forge
+ankka services deploy forge ghcr.io/ankka-cloud/ankka-forge:<version> -f service.json --project forge
 ankka services expose forge --project forge
 ```
 
