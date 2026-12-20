@@ -27,13 +27,11 @@ The site lands in `target/docs-site`. The tool comes from ankka's repository, na
 `tools/docs/pyproject.toml` and pinned to a commit by `tools/docs/uv.lock` (`uv lock --upgrade --project
 tools/docs` moves it). What it needs to know about this repository is `extra.docs` in `mkdocs.yml`.
 
-## The documentation is not published
+## The site is published by a release
 
-The repository is private and so is the documentation. The docs workflow builds and checks it on every
-pull request that touches it and on every push to `main`, and keeps the built site as the run's
-`docs-site` artifact. To read it, download that artifact and open `index.html`, or run `docs serve`.
-`site_url` in `mkdocs.yml` is where it would be published; publishing is adding a Pages deploy job to the
-workflow, as ankka-flow's has.
+`.github/workflows/docs.yml` builds and checks the documentation on every pull request. A release tag
+publishes it to `https://forge.ankka.cloud/`, so the site describes the newest release and not `main`.
+The workflow is kept by ankka's docs tool: `docs init` writes it again. See [Releasing](releasing.md).
 
 ## Where a page goes
 
@@ -79,5 +77,5 @@ Two skills are curated under `tools/docs/skill/`, one `SKILL.md` each, and rende
 Every page outside `contributing/` belongs to at least one skill; contributing pages belong to none,
 because a skill is for using ankka-forge, not changing it.
 
-`plugin/` is a Claude Code plugin, `ankka-forge`, that can be installed from a clone of this repository.
-It is not published to the ankka marketplace.
+`plugin/` is a Claude Code plugin, `ankka-forge`. A release publishes it to the ankka marketplace, at the
+release's version; the manifest here says `0.0.0`.

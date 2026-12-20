@@ -13,7 +13,7 @@ agent reads. An upgrade moves all three together, so the agent is taught the SDK
 
 ## 1. The core
 
-Raise the ankka version in `core/build.sbt`, the `runtime` in `deploy/service.json` and `Protocol` in
+Raise the ankka version in `core/build.sbt`, which also sets the descriptor's `runtime`, and `Protocol` in
 `Descriptors.scala` (the sidecar protocol the template's SDK speaks), then run the core's tests.
 `core/src/main/resources/application.conf` overrides two platform settings, the ask timeout and the
 idle passivation timeout; check that both still exist under the same names.

@@ -52,7 +52,7 @@ Open the one a task needs; each is one topic and stands alone.
 
 - `references/deploy/identity-provider.md` — Create the two roles, the client scope and the confidential client a forge instance needs in the installation's Keycloak realm, and give people their roles.
 - `references/deploy/github.md` — Prepare the GitHub account an instance creates its application's repository in, and the two tokens it needs — one to write the repository, one for the installation to pull images.
-- `references/deploy/deploy-the-core.md` — Build the core's image, fill in its service descriptor, deploy and expose it, and redeploy it safely while a change is in progress.
+- `references/deploy/deploy-the-core.md` — Get the core's image and descriptor from a release or from the source, fill the descriptor in, deploy and expose it, and redeploy it safely while a change is in progress.
 - `references/deploy/proving-copy.md` — Give an instance a new, empty proving copy by raising its proving epoch, what that costs, and what the next change says about it.
 - `references/deploy/observe.md` — Where to see what an instance is doing — the core's page, the platform's view of its three services, the repository, and the core's log with its logger names.
 - `references/deploy/troubleshooting.md` — Symptoms an operator or builder meets with a forge instance — a core that will not start, sign-in failures, turns that are not answered, changes that fail — and what each means.

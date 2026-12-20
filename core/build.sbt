@@ -4,6 +4,9 @@
 // The ankka release this build depends on. The application's template (../application-template)
 // and the agent's guidance (src/main/resources/guidance) are taken from the same release; upgrading
 // is changing this and re-running tools/render-template.sh and tools/fetch-guidance.sh.
+//
+// There is no `version` here: sbt-dynver derives it from the nearest tag (`v0.1.0` is 0.1.0; a commit
+// past it, or a tree with a changed file, is a -SNAPSHOT).
 val ankkaVersion = "0.22.0"
 
 lazy val root = project
@@ -40,14 +43,37 @@ lazy val root = project
     // The application's template and its manifest, packed into the core's resources (T006).
     Compile / resourceGenerators += TemplatePack.task.taskValue,
 
-    version := sys.env.getOrElse("FORGE_VERSION", "0.1.0-SNAPSHOT"),
     Docker / packageName := "ankka-forge",
     dockerRepository     := sys.env.get("DOCKER_REPOSITORY"),
     dockerBaseImage      := "eclipse-temurin:21-jre",
     dockerUpdateLatest   := true,
     dockerExposedPorts   := Seq(9000, 7626, 17355),
-    Docker / version     := version.value.replace('+', '-')
+    // A Docker tag may not contain '+', and a dynver snapshot version does.
+    Docker / version     := version.value.replace('+', '-'),
+    dockerLabels ++= Map(
+      // Links the package on ghcr.io to the repository.
+      "org.opencontainers.image.source"      -> "https://github.com/ankka-cloud/ankka-forge",
+      "org.opencontainers.image.licenses"    -> "Apache-2.0",
+      "org.opencontainers.image.title"       -> "ankka-forge",
+      "org.opencontainers.image.description" -> "The core of an ankka-forge instance: it writes, proves and deploys its own application."
+    )
   )
+
+// ../deploy/service.json with the image this build names and the ankka version it is built against
+// written in. The placeholders in angle brackets are the installation's, and are left for the
+// operator. The release attaches this file to the tag's page.
+lazy val deployDescriptor = taskKey[File]("Renders ../deploy/service.json into target/deploy")
+deployDescriptor := {
+  val out   = target.value / "deploy" / "service.json"
+  val image = (Docker / dockerAlias).value.toString
+  val text  = IO
+    .read(baseDirectory.value.getParentFile / "deploy" / "service.json")
+    .replace("${IMAGE}", image)
+    .replace("${ANKKA_VERSION}", ankkaVersion)
+  if (text.contains("${")) sys.error("deploy/service.json has a placeholder the build does not fill")
+  IO.write(out, text)
+  out
+}
 
 // The platform's database schema, taken out of the ankka-runtime artifact into target/ddl, where
 // docker-compose.yml mounts it as Postgres' init directory. `sbt schema` after every ankka upgrade.

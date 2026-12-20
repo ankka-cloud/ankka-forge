@@ -1,28 +1,15 @@
-# The documentation: built and checked on every pull request that touches it, and on demand. It is
-# not published; the built site is kept as the run's artifact, to download and open. Not a required
-# check: a pull request that touches none of these paths does not run it.
+# Kept by ankka's documentation tool (`docs init`). Edits are written over.
+# The documentation: checked on every pull request, published to GitHub Pages when a release is tagged.
 name: docs
 on:
   pull_request:
-    paths:
-      - '.github/workflows/docs.yml'
-      - 'docs/**'
-      - 'tools/docs/**'
-      - 'mkdocs.yml'
-      - 'plugin/**'
-      - 'README.md'
+  push:
+    tags: ['v*']
   workflow_dispatch:
-
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.12"
-      - run: uv run --project tools/docs docs build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: docs-site
-          path: target/docs-site
+  docs:
+    uses: ankka-cloud/ankka/.github/workflows/documentation.yml@v0.22.0
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

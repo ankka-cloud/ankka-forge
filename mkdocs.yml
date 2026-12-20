@@ -2,8 +2,8 @@
 # MkDocs renders it for people and, under `extra.docs`, what ankka's docs tool needs to know about this
 # repository. Everything machine-facing — llms.txt, llms-full.txt, raw Markdown per page,
 # docs-index.json and the agent skills — is rendered from the same tree by
-# `uv run --project tools/docs docs build`. The documentation is not published: the site is built and
-# checked, and read from target/docs-site or with `docs serve`. See docs/contributing/documentation.md.
+# `uv run --project tools/docs docs build`. A release tag publishes the site.
+# See docs/contributing/documentation.md.
 site_name: ankka-forge
 site_description: An ankka instance that builds its own application — a builder states its purpose in conversation, and an agent writes, proves and deploys a Rust ankka service beside it.
 site_url: https://forge.ankka.cloud/
@@ -65,9 +65,6 @@ extra:
   # What ankka's docs tool needs to know about this repository. The tool is ankka's; the rules are on
   # docs/contributing/documentation.md.
   docs:
-    # The documentation job is this repository's own: the site is built and kept as an artifact, not published.
-    kept:
-      job: false
     facets:
       languages: [scala, rust]
     skills:
@@ -76,7 +73,7 @@ extra:
         - path: plugin/skills
     site-links:
       retired-hosts: []
-      files: [README.md]
+      files: [README.md, plugin/.claude-plugin/plugin.json]
 
 nav:
   - Home: index.md
@@ -111,4 +108,5 @@ nav:
   - Contributing:
       - Develop the core: contributing/development.md
       - Upgrade the platform: contributing/platform-upgrade.md
+      - Releasing: contributing/releasing.md
       - Writing documentation: contributing/documentation.md

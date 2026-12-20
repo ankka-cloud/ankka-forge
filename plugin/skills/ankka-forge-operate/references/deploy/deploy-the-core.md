@@ -1,32 +1,35 @@
 # Deploy the core
 
-> Build the core's image, fill in its service descriptor, deploy and expose it, and redeploy it safely while a change is in progress.
+> Get the core's image and descriptor from a release or from the source, fill the descriptor in, deploy and expose it, and redeploy it safely while a change is in progress.
 
 Source: https://forge.ankka.cloud/deploy/deploy-the-core/
 The core is an ordinary ankka service named `forge`, deployed with the `ankka` CLI from a descriptor that
 sets its configuration and names its Secrets. Redeploying it is safe at any time: a change in progress
 resumes where it was, and the application keeps answering throughout.
 
-## Build the image
+## The image and the descriptor
 
-The image is built by sbt Native Packager from `core/`. Its tag is `FORGE_VERSION`, or `0.1.0-SNAPSHOT`
-without it.
+A [release](https://github.com/ankka-cloud/ankka-forge/releases) has both: the image is
+`ghcr.io/ankka-cloud/ankka-forge:<version>`, for `linux/amd64`, and the descriptor that names it is
+attached to the release page as `ankka-forge-<version>-service.json`.
+
+To run a core built from the source instead, build both from `core/`. The version comes from git: the
+nearest tag, with `-SNAPSHOT` for anything past it.
 
 ```bash
 cd core
-FORGE_VERSION=0.1.0-$(date +%Y%m%d%H%M) sbt -batch Docker/stage
-docker buildx build --platform linux/amd64 -t <registry>/ankka-forge:<version> --push target/docker/stage
+DOCKER_REPOSITORY=<registry> sbt -batch Docker/stage deployDescriptor
+grep '"image"' target/deploy/service.json          # the name to push it under
+docker buildx build --platform linux/amd64 -t <image> --push target/docker/stage
 ```
 
-Build for `linux/amd64` when the cluster's nodes are amd64 and the machine building is not. For a local
-installation on kind, `sbt Docker/publishLocal` and `kind load docker-image ankka-forge:<version> --name
-ankka` are enough.
+For a local installation on kind, `sbt Docker/publishLocal deployDescriptor` without `DOCKER_REPOSITORY`
+and `kind load docker-image <image> --name ankka` are enough.
 
 ## Fill in the descriptor
 
-[`deploy/service.json`](https://github.com/ankka-cloud/ankka-forge/blob/main/deploy/service.json)
-names every required variable, with a placeholder to replace, and takes every credential by
-`secretKeyRef` from `forge-secrets`:
+The descriptor, `service.json` from here on, names every required variable, with a placeholder to
+replace, and takes every credential by `secretKeyRef` from `forge-secrets`:
 
 ```json
 { "name": "FORGE_PUBLIC_URL", "value": "https://forge-<project>.<base domain>" },
@@ -38,7 +41,7 @@ Add any optional variable from [Configuration](../reference/configuration.md) to
 ## Deploy and expose
 
 ```bash
-ankka services deploy forge <registry>/ankka-forge:<version> -f deploy/service.json --project <project>
+ankka services deploy forge <image> -f service.json --project <project>
 ankka services expose forge --project <project>
 ```
 

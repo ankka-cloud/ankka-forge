@@ -1,7 +1,19 @@
 {
   "name": "ankka-forge",
+  "version": "0.0.0",
   "description": "Use, operate and develop an ankka-forge instance: an ankka core that writes, proves and deploys its own Rust application from a purpose stated in conversation.",
-  "version": "0.1.0",
-  "author": { "name": "ankka" },
-  "repository": "https://github.com/ankka-cloud/ankka-forge"
+  "author": {
+    "name": "ankka",
+    "url": "https://github.com/ankka-cloud/ankka-forge"
+  },
+  "homepage": "https://forge.ankka.cloud/",
+  "repository": "https://github.com/ankka-cloud/ankka-marketplace",
+  "license": "Apache-2.0",
+  "keywords": [
+    "ankka",
+    "ankka-forge",
+    "agent",
+    "code-generation",
+    "deployment"
+  ]
 }

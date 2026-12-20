@@ -28,7 +28,7 @@ ankka services list --project <project>
 NAME                   STATUS  INSTANCES  GEN  IMAGE                                          HOSTNAME
 application            Ready   1/1        1    ghcr.io/<owner>/<repository>:1b2b883…          https://application-<project>.<base domain>
 application-proving-1  Ready   1/1        4    ghcr.io/<owner>/<repository>:1b2b883…          -
-forge                  Ready   1/1        7    <registry>/ankka-forge:0.1.0-202610011851      https://forge-<project>.<base domain>
+forge                  Ready   1/1        7    ghcr.io/ankka-cloud/ankka-forge:0.1.0          https://forge-<project>.<base domain>
 ```
 
 `ankka services history <name>` lists each apply. A change applies a version once to the proving copy,
