@@ -1,8 +1,8 @@
 ---
 title: Roles and the access check
-description: The two roles, builder and application user, how the core checks one and the application's fixed access check the other, and how the core confirms that check for every version.
+description: The two roles, builder and application user, how the core checks one, how the platform and the application's fixed access check decide the other, and how the core confirms that for every version.
 kind: concept
-languages: [typescript]
+languages: [rust]
 related: [build/call-the-application.md, deploy/identity-provider.md, reference/application-repository.md]
 ---
 
@@ -31,35 +31,52 @@ the `X-Forge-Csrf` header, which the page sends.
 
 ## How the application checks an application user
 
-Every request to the application from outside carries a bearer token for a person. The **access check**
-verifies it against the identity provider's public keys, issuer and audience, and admits it only with
-the application-user role. The check lives in `forge/access.ts`, a protected file of the application's
-repository, and every route the agent writes is built with its route builders:
+Every request to the application from outside carries a bearer token for a person. The platform
+verifies it, beside the application and before the application is asked: its signature against the
+identity provider's public keys, its issuer, its audience and its expiry. A request with no token, or
+with one that does not verify, is answered `401` there and reaches no code the agent wrote.
 
-```ts
-import { Endpoint } from "ankka"
-import { api, who } from "../forge/access.ts"
+The **access check** then decides whether the person the platform named may call: only through the
+installation's gateway, only on the running application, and only with the application-user role. The
+check lives in `forge`, a protected crate of the application's repository, and it is the only way the
+application can have a route. The agent describes an API to that crate and never writes a platform
+endpoint itself:
 
-export class ItemEndpoint extends Endpoint {
-  static readonly prefix = "/items"
-  static readonly acl = api.acl
-  static readonly routes = {
-    getItem: api.get("/{id}", Item, (ep: ItemEndpoint, req) => /* ... */),
-  }
+```rust
+use ankka::prelude::*;
+use forge::{Api, Routes};
+
+pub struct ItemApi;
+
+impl ItemApi {
+    async fn get(request: &Request) -> Result<Item, HttpProblem> {
+        Ok(request.client().invoke(ItemEntity, request.path("itemId"), "get", ()).await?)
+    }
+}
+
+impl Api for ItemApi {
+    const ID: &'static str = "ItemApi";
+    const PREFIX: &'static str = "/items";
+
+    fn routes() -> Routes<ItemApi> {
+        Routes::new().get("/{itemId}", ItemApi::get)
+    }
 }
 ```
 
-`api.acl` admits the installation's gateway and the core and no other service. `api.get`, `api.post`
-and the rest wrap the handler so that it runs only after the check has passed. `who()` says who is
-calling, `{ subject, name, kind }`, so that what the application stores and returns can depend on the
-caller: a customer's own orders, one vote per voter. The agent writes that behaviour; it does not write
-the check.
+`forge` turns each API into the platform's endpoints, with the rule that asks for a verified token on
+every route, and runs each handler only after the check has passed. `forge::who(request)` says who is
+calling, with a subject, a name and a kind, so that what the application stores and returns can depend
+on the caller: a customer's own orders, one vote per voter. The agent writes that behaviour; it does
+not write the check, and it has no way to register a route outside it.
 
 ## The core as a caller
 
-The core calls the application as itself, with its own service identity, and the check admits it to
-reading routes only: `get` and `sse` routes not marked `{ changes: true }`. That is how the instance can
-be asked what the application holds, about anyone, without being able to change it.
+The core has no person's token, so it does not call a route at its own path. `forge` serves every
+route a second time, by the same handler, under `/_forge/call`, and the platform opens that path to
+the core's service identity and to nothing else. There the check admits the core to reading routes
+only: `get` and `sse` routes not followed by `.changes()`. That is how the instance can be asked what
+the application holds, about anyone, without being able to change it.
 
 On the proving copy the core may also call as a **stand-in user**, a named caller that exists only for
 acceptance checks, with the header `x-forge-stand-in: <name>`. The proving copy honours it on every
@@ -67,10 +84,10 @@ route; the running application never does, so a stand-in can never act on people
 
 | Caller | Running application | Proving copy |
 |---|---|---|
-| A person through the gateway, valid token with the role | Every route | Refused: the proving copy is not exposed |
-| The core | Reading routes | Reading routes |
-| The core as a stand-in user | Refused | Every route |
-| The core's probe (`x-forge-probe`) | `401` | `401` |
+| A person through the gateway, verified token with the role | Every route | Refused: the proving copy is not exposed |
+| Anyone at a route's own path with no verified token | `401`, from the platform | `401`, from the platform |
+| The core, under `/_forge/call` | Reading routes | Reading routes |
+| The core as a stand-in user, under `/_forge/call` | Refused | Every route |
 | Any other service | Refused | Refused |
 
 ## How the core confirms the check, version by version
@@ -78,22 +95,24 @@ route; the running application never does, so a stand-in can never act on people
 The access check runs in the same process as code the agent wrote, so the core does not take it on
 trust. Before a version can replace the running application:
 
-1. **The repository's guard test passed.** A protected test, run by every workflow run, fails the
-   build when an endpoint declares any ACL but `api.acl`, or has a route not made by the route
-   builders. A commit that fails it has no image.
+1. **The repository's guard test passed.** A protected test, run by every workflow run, builds the
+   service without starting it and fails when any endpoint or route carries a rule other than the
+   ones `forge` gives, when the service has an MCP endpoint, or when a topic was not named by
+   `forge::topic`. A commit that fails it has no image.
 2. **The protected files are the template's.** The core compares the commit's tree with the template
-   it carries, blob by blob.
+   it carries, blob by blob. The `forge` crate, the entry point, the dependency list and the workflow
+   are among them.
 3. **Every route refuses a caller with no credentials.** On the proving copy the core calls every
-   route the version reports it offers, whether or not the purpose names it, as a probe with no
-   token. Each must answer `401`, or `400` where the platform refused the request's body before any
-   handler ran.
+   route the version reports it offers, whether or not the purpose names it, at the route's own path
+   and with no token. Each must answer `401`.
 
 A version that fails any of the three fails its proving and never runs as the application. This
-catches an agent that leaves a route outside the check or goes round it by mistake. It does not make
-the check proof against code deliberately written to defeat it from inside the same process.
+catches an agent that leaves a route outside the check or goes round it by mistake. The application
+may not use `unsafe` code, and the build refuses it. None of this makes the check proof against code
+deliberately written to defeat it from inside the same process.
 
 ## A withdrawn role
 
 A role withdrawn in the identity provider stops being honoured when the person's current token
-expires, within five minutes: the life of one access token. The core re-reads the identity provider's
-keys periodically and re-applies the application with new ones when they change.
+expires, within five minutes: the life of one access token. When the identity provider changes its
+keys, the platform beside the application fetches the new ones the first time a token needs them.

@@ -102,7 +102,7 @@ object Builder extends AutonomousAgent.Companion[Builder](ComponentId("builder")
 
   def definition: AutonomousAgentDefinition =
     define
-      .describedAs("Writes the application, a TypeScript ankka service, to match a proposed purpose")
+      .describedAs("Writes the application, a Rust ankka service, to match a proposed purpose")
       .instructions(BuilderBrief.system)
       .model(Wiring.current.models.builder)
       .capability(TaskAcceptance.of(BuilderTasks.build).maxIterationsPerTask(BuilderBrief.MaxIterations))

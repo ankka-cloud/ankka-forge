@@ -20,14 +20,22 @@ Source: https://forge.ankka.cloud/reference/limitations/
 
 ## What the agent can build
 
-- **No new packages.** The application uses the platform's SDK and what Node provides; a request that
-  needs more is left out of the proposal, with the reason.
+- **No new crates.** The application uses the platform's SDK, `serde` and Rust's standard library. It
+  cannot call another system over HTTP, and has no library for dates, regular expressions or hashing. A
+  request that needs more is left out of the proposal, with the reason.
 - **Topics need a broker** the operator supplies (`FORGE_BROKER`). Without one, anything that needs topics
   is left out.
-- **TypeScript only**, with everything the platform offers a TypeScript service: entities, views,
-  workflows, timers, HTTP endpoints, agents and topics.
-- **The agent cannot see the application's output.** The platform does not return a TypeScript
-  service's logs, so the agent learns from the workflow's results, the platform's reported state and the
+- **Rust only**, with what the platform offers a Rust service and the access check covers: entities,
+  views, workflows, timers, HTTP endpoints, agents and topics. No MCP endpoint, no WebSocket route and
+  no route that reads a streamed request.
+- **The limits on a change are not measured with a Rust application.** The defaults of 12 attempts, 15
+  million tokens and 45 minutes may need raising for an application that takes long to compile.
+- **A change takes minutes, most of it compiling.** Every attempt is compiled, linted, tested and built
+  into an image by the repository's workflow before it can be proven.
+- **Formatting is not checked.** The source the agent writes is linted, with warnings as errors, and
+  not formatted.
+- **The agent cannot see the application's output.** The instance does not read the application's
+  logs, so the agent learns from the workflow's results, the platform's reported state and the
   acceptance checks.
 
 ## What proving can and cannot catch
@@ -59,8 +67,8 @@ Source: https://forge.ankka.cloud/reference/limitations/
 ## Usage and cost
 
 - **Model usage is counted, not priced.**
-- **The application's agents' usage is neither limited nor shown by the instance.** The platform cannot
-  report what a TypeScript service spent. Give the application its own key and limit it at the provider.
+- **The application's agents' usage is neither limited nor shown by the instance.** The instance
+  does not read what the application spent. Give the application its own key and limit it at the provider.
   The proving copy uses the same key, so checking a version that has agents costs usage too.
 - **The proving copy is permanent.** It costs a second deployment and a second store for the life of the
   instance, and a new epoch leaves the old one in place.

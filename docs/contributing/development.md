@@ -2,31 +2,34 @@
 title: Develop the core
 description: Build and test the core and the application template, how the core's code is laid out, how its tests replace everything outside it, and the rules a change to the core keeps.
 kind: contributing
-languages: [scala, typescript]
+languages: [scala, rust]
 related: [contributing/platform-upgrade.md, deploy/deploy-the-core.md, contributing/documentation.md]
 ---
 
 # Develop the core
 
 The repository holds the core (`core/`, Scala, sbt), the application template (`application-template/`,
-TypeScript, npm), the tools that make and check the template (`tools/`), the core's descriptors
+Rust, cargo), the tools that make and check the template (`tools/`), the core's descriptors
 (`deploy/`) and this documentation. The specification, plan, contracts and research that the core was
 built from are in `specs/001-describe-build-deploy/`, a record of how it came to be.
 
 ## Build and test
 
-Needs JDK 21, sbt, Node 24 and Docker.
+Needs JDK 21, sbt, Docker and Rust. `rustup` installs the compiler `application-template/rust-toolchain.toml`
+names the first time cargo runs there.
 
 ```bash
 cd core && sbt test                                   # the core: rules, entities, workflows, agents, endpoints, restarts
-cd application-template && npm ci && npm test         # the access check and the guard
-tools/check-builder-examples.sh                       # the Builder agent's examples type-check and pass
+cd application-template && cargo test --workspace --features slow   # the access check and the guard
+tools/check-builder-examples.sh                       # the Builder agent's examples compile, lint and pass
 ```
 
-CI (`.github/workflows/ci.yml`) runs all three on every pull request, and checks that each commit and
-the pull request's title are Conventional Commits. `main` takes changes by pull request only, with those
-checks passed on a head up to date with it, and nothing is built again after a merge. Enable the same
-commit check locally with `git config core.hooksPath .githooks`. The template's tests start Postgres and the
+CI (`.github/workflows/ci.yml`) runs all three on every pull request, builds the template's image, and
+checks that each commit and the pull request's title are Conventional Commits. `main` takes changes by
+pull request only, with those checks passed on a head up to date with it, and nothing is built again
+after a merge. Enable the same commit check locally with `git config core.hooksPath .githooks`.
+
+Without `--features slow` the template's tests need no Docker. With it they start Postgres and the
 platform's sidecar in Docker; the sidecar image is published for amd64 only, so on an arm64 machine they
 run emulated and take longer.
 

@@ -1,6 +1,6 @@
 {
   "name": "ankka-forge",
-  "description": "Use, operate and develop an ankka-forge instance: an ankka core that writes, proves and deploys its own TypeScript application from a purpose stated in conversation.",
+  "description": "Use, operate and develop an ankka-forge instance: an ankka core that writes, proves and deploys its own Rust application from a purpose stated in conversation.",
   "version": "0.1.0",
   "author": { "name": "ankka" },
   "repository": "https://github.com/ankka-cloud/ankka-forge"

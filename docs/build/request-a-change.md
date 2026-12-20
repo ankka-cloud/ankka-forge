@@ -29,8 +29,8 @@ shows how much is free as well as how much is held.
   model key.
 
 Out of scope, and left out of a proposal with the reason: a user interface (the application is an HTTP
-API), new npm packages (the agent cannot add them), and anything that needs a platform capability the
-TypeScript SDK does not offer. A request with nothing in scope is declined.
+API), new crates (the agent cannot add them, so it cannot call another system over HTTP), and anything
+that needs a platform capability the Rust SDK does not offer. A request with nothing in scope is declined.
 
 ## Read the proposal
 

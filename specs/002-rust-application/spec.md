@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-20
 
-**Status**: Draft
+**Status**: Built; not yet run on an installation ([plan.md](plan.md))
 
 **Input**: User description: "Switch the forge to create Rust code instead of TypeScript, now that Rust runs natively on ankka and supports all the async features."
 
