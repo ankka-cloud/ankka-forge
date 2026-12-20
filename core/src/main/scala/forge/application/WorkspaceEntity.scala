@@ -33,7 +33,7 @@ final class WorkspaceEntity extends EventSourcedEntity[Workspace, WorkspaceEvent
   def stage(s: StageFile): Effect[Done] =
     val path = Template.normalise(s.path)
     if !Template.isAgentPath(path) then
-      effects.error(s"'${s.path}' is not yours to write: only paths under src/ and test/ are", ErrorCode.Forbidden)
+      effects.error(s"'${s.path}' is not yours to write: only paths under src/ and tests/ are, and src/main.rs is the forge's", ErrorCode.Forbidden)
     else if s.content.exists(_.length > WorkspaceEntity.MaxFileChars) then
       effects.error(s"'$path' is longer than ${WorkspaceEntity.MaxFileChars} characters", ErrorCode.BadRequest)
     else if currentState.staged.get(path).contains(s.content) then effects.reply(Done)

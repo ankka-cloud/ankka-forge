@@ -1,0 +1,23 @@
+# The forge's fixed parts of the application: the entry point, the access check every route goes
+# through, topic names, and the guard that holds them.
+#
+# PROTECTED: part of the forge's template; the agent cannot change anything in this directory.
+[package]
+name = "forge"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ankka = { version = "0.22.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+# `forge::testing::start`: the application beside the real sidecar, which needs Docker.
+testkit = ["ankka/testkit"]
+# This crate's own test beside the real sidecar.
+slow = ["testkit"]
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -32,7 +32,7 @@ call, naming GitHub, and the installation cannot pull a new image.
 
 ## What the repository's workflow does
 
-Every push to any branch runs `.github/workflows/ci.yml`: type-check and test, then build the image and
+Every push to any branch runs `.github/workflows/ci.yml`: lint and test, then build the image and
 push it to `ghcr.io/<owner>/<repository>:<commit sha>` with the job's own `GITHUB_TOKEN`. The repository
 holds no other secret and no credential for the installation. The image is a private package linked to
 the repository. The core identifies a commit's run by its SHA and deploys the image tagged with it.

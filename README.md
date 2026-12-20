@@ -52,21 +52,22 @@ application. [How a change runs](docs/concepts/changes.md) follows one from prop
 ## Where it is
 
 Nothing is released yet: there is no tag and no published image, and an instance is built from this
-repository. What is here works end to end. The first instance built a small shop's stock room from
-a two-sentence request in 14 minutes and four provings.
+repository. The first instance built a small shop's stock room from a two-sentence request in 14
+minutes and four provings. It wrote TypeScript. The forge now writes Rust, and that is tested here but
+has not yet been run on an installation.
 
 What an instance does today, and what it does not:
 
 - It builds **one application, one service**, as an HTTP API. A second purpose is a second instance.
-- It writes **TypeScript**, with everything ankka offers a TypeScript service: entities, views,
-  consumers, workflows, timers, agents and endpoints. It cannot add packages.
+- It writes **Rust**: entities, views, consumers, workflows, timers, agents and HTTP endpoints. It
+  cannot add crates, so the application cannot call another system over HTTP.
 - The builder is **a person signed in to the instance's page**. An agent cannot yet take that seat.
 - A change is bounded: 12 attempts, 15 million model tokens and 45 minutes by default.
 
 [Limitations](docs/reference/limitations.md) is the full list, with the numbers.
 
-Where it is going: applications written in Rust, more than one service per instance, and a builder
-that is another agent as readily as a person.
+Where it is going: more than one service per instance, and a builder that is another agent as readily
+as a person.
 
 ## Documentation
 
@@ -87,7 +88,7 @@ artifact. The specification, plan and design the forge was built from are in
 | Path | What it is |
 |---|---|
 | `core/` | The core: a Scala ankka service. `sbt test` |
-| `application-template/` | The first commit of every application's repository: the platform's TypeScript template plus the fixed parts in `forge/`. `npm ci && npm test` |
+| `application-template/` | The first commit of every application's repository: the platform's Rust template plus the fixed parts in the `forge` crate. `cargo test --workspace` |
 | `deploy/` | The core's descriptor, `service.json`, to fill in |
 | `tools/` | `render-template.sh` and `fetch-guidance.sh` for a platform upgrade, `check-builder-examples.sh`, and the docs tool's project |
 | `docs/`, `mkdocs.yml` | The documentation |
@@ -95,9 +96,9 @@ artifact. The specification, plan and design the forge was built from are in
 
 ## Requirements
 
-JDK 21, sbt, Node 24 and Docker to build and test; [uv](https://docs.astral.sh/uv/) for the
-documentation. An ankka 0.21 installation, a GitHub account and two Anthropic API keys to run an
-instance.
+JDK 21, sbt, Rust (the version in `application-template/rust-toolchain.toml`) and Docker to build and
+test; [uv](https://docs.astral.sh/uv/) for the documentation. An ankka 0.22 installation, a GitHub
+account and two Anthropic API keys to run an instance.
 
 ## Licence
 

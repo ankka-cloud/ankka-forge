@@ -51,7 +51,7 @@ fails.
 ## Frontmatter
 
 Every page starts with `title`, `description` and `kind`. One optional key is this repository's:
-`languages`, `scala` or `typescript`, for a page that shows code. `related` lists the pages a reader most
+`languages`, `scala` or `rust`, for a page that shows code. `related` lists the pages a reader most
 often needs next.
 
 ## Rules that bite

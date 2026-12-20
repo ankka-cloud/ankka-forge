@@ -5,7 +5,7 @@ description: What an ankka-forge instance is and how a builder uses it — the c
 
 # Using an ankka-forge instance
 
-An instance is a core that writes, proves and deploys one TypeScript application beside itself, from a
+An instance is a core that writes, proves and deploys one Rust application beside itself, from a
 purpose a builder states in conversation. Everything a builder does goes through the core's page or its
 `/api` routes; everything an application user does is a call to the application with a token.
 
@@ -44,7 +44,7 @@ Open the one a task needs; each is one topic and stands alone.
 
 ### Start here
 
-- `references/index.md` — An ankka instance that builds its own application — a builder states its purpose in conversation, and the instance writes, proves and deploys a TypeScript ankka service beside itself.
+- `references/index.md` — An ankka instance that builds its own application — a builder states its purpose in conversation, and the instance writes, proves and deploys a Rust ankka service beside itself.
 
 ### Get started
 
@@ -53,7 +53,7 @@ Open the one a task needs; each is one topic and stands alone.
 ### Concepts
 
 - `references/concepts/core-and-application.md` — Why an instance is split into a fixed core the operator installs and an application the agent grows, what each holds, and where each runs.
-- `references/concepts/roles-and-access.md` — The two roles, builder and application user, how the core checks one and the application's fixed access check the other, and how the core confirms that check for every version.
+- `references/concepts/roles-and-access.md` — The two roles, builder and application user, how the core checks one, how the platform and the application's fixed access check decide the other, and how the core confirms that for every version.
 - `references/concepts/purpose-and-checks.md` — What an instance's purpose is, how a proposal changes it, and how acceptance checks — written with the proposal, run by the core — decide whether a version works.
 - `references/concepts/changes.md` — The stages a change passes through from a confirmed proposal to a running application, how a version is proven and replaces the running one, what ends a change, and why nothing happens twice.
 - `references/concepts/agents.md` — The core's three agents — Conversation, Builder and Judge — what each is for, the tools each holds, and why what an agent can do is exactly what its tools do.

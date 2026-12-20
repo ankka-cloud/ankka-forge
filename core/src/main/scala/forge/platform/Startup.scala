@@ -47,6 +47,5 @@ object Startup:
           p.proposal.foreach(prop => ForgeApi.startChange(client, changeId, prop, p.decidedBy.getOrElse("")))
         else if flow.status == ChangeFlow.Running then Heartbeat.arm(Heartbeat.Change, changeId)
     }
-    attempt("scheduling the identity provider's keys to be re-read")(forge.application.KeysRefresh.arm(0))
     problems = found.result()
     if problems.isEmpty then log.info("start-up: every dependency answered")

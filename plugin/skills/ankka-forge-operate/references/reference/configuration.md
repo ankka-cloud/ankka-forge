@@ -78,12 +78,17 @@ Nothing in them is a secret:
 |---|---|
 | `FORGE_MODE` | `running` or `proving` |
 | `FORGE_PROJECT`, `FORGE_CORE` | The project, and the core's service name |
-| `FORGE_ISSUER`, `FORGE_AUDIENCE`, `FORGE_APPLICATION_ROLE` | What a person's token must carry |
-| `FORGE_JWKS` | The identity provider's public keys, as JSON |
+| `FORGE_APPLICATION_ROLE` | The role a person's token must carry |
+| `ANKKA_AUTH_ISSUERS` | `users`: the one issuer whose tokens the platform verifies for the application |
+| `ANKKA_AUTH_USERS_ISSUER`, `ANKKA_AUTH_USERS_AUDIENCE` | What a person's token must name: `FORGE_ISSUER` and `FORGE_OIDC_CLIENT` |
+| `ANKKA_AUTH_USERS_JWKS_URL` | Where the platform fetches the identity provider's public keys: under `FORGE_OIDC_BACKCHANNEL` |
+| `ANKKA_AUTH_USERS_CA` | The installation's service authority, which that address is trusted by |
+| `ANKKA_AUTH_USERS_TYP` | `Bearer`: an access token, not an ID token presented in its place |
 | `FORGE_TOPIC_PREFIX` | Empty on the running application; `proving.<epoch>.` on the proving copy |
 
 The application's model key (by reference to `forge-application`), its model, and the broker's address
-are also in the descriptor, and reach the sidecar rather than the application's process.
+are also in the descriptor. They and the `ANKKA_AUTH_` variables reach the sidecar and not the
+application's process.
 
 ## Settings in the core's image
 

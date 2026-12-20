@@ -57,22 +57,22 @@ final class Builder(context: AutonomousAgentContext) extends AutonomousAgent(con
     FunctionTool
       .named("list_files")
       .describedAs("Lists the files of the change's branch under a directory, with your staged edits applied. Use \"\" for the whole repository.")
-      .param[String]("path", "A directory, such as src or src/domain, or \"\" for everything.")
+      .param[String]("path", "A directory, such as src or tests, or \"\" for everything.")
       .handle(path => BuilderTools.listFiles(w, client, changeId, path)),
     FunctionTool
       .named("read_file")
       .describedAs("Reads one file of the change's branch, your staged edit first if there is one.")
-      .param[String]("path", "The file's path, such as src/components.ts.")
+      .param[String]("path", "The file's path, such as src/lib.rs.")
       .handle(path => BuilderTools.readFile(w, client, changeId, path)),
     FunctionTool
       .named("write_file")
-      .describedAs("Stages a file's whole new content. Only paths under src/ and test/ are yours. Nothing reaches the repository until check.")
-      .param[String]("path", "The file's path, under src/ or test/.")
+      .describedAs("Stages a file's whole new content. Only paths under src/ and tests/ are yours, and src/main.rs is not. Nothing reaches the repository until check.")
+      .param[String]("path", "The file's path, under src/ or tests/.")
       .param[String]("content", "The whole content of the file.")
       .handle((path, content) => BuilderTools.stage(client, changeId, path, Some(content))),
     FunctionTool
       .named("delete_file")
-      .describedAs("Stages the deletion of a file under src/ or test/.")
+      .describedAs("Stages the deletion of a file under src/ or tests/.")
       .param[String]("path", "The file's path.")
       .handle(path => BuilderTools.stage(client, changeId, path, None)),
     FunctionTool
@@ -84,7 +84,7 @@ final class Builder(context: AutonomousAgentContext) extends AutonomousAgent(con
       .named("check")
       .describedAs(
         "Records your staged edits as one commit with this message, waits for the repository's checks " +
-          "(type-check and tests) and returns 'passed' or what failed. Takes minutes."
+          "(compile, lint and tests) and returns 'passed' or what failed. Takes minutes."
       )
       .param[String]("message", "The commit message: what this edit does, in one line.")
       .handle(message => BuilderTools.check(w, client, changeId, message)),
@@ -102,7 +102,7 @@ object Builder extends AutonomousAgent.Companion[Builder](ComponentId("builder")
 
   def definition: AutonomousAgentDefinition =
     define
-      .describedAs("Writes the application, a TypeScript ankka service, to match a proposed purpose")
+      .describedAs("Writes the application, a Rust ankka service, to match a proposed purpose")
       .instructions(BuilderBrief.system)
       .model(Wiring.current.models.builder)
       .capability(TaskAcceptance.of(BuilderTasks.build).maxIterationsPerTask(BuilderBrief.MaxIterations))

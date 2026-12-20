@@ -16,7 +16,7 @@ enum CallAs:
   case Core
   /** A stand-in user, honoured by the proving copy only. */
   case StandIn(name: String)
-  /** A caller with no credentials: every route must refuse it with 401. */
+  /** A caller with no credentials, at a route's own path: every route must refuse it with 401. */
   case Probe
 
 final case class AppResponse(status: Int, contentType: String, body: String):
@@ -38,12 +38,27 @@ trait ApplicationCalls:
 
 object ApplicationCalls:
   val StandInHeader = "x-forge-stand-in"
-  val ProbeHeader   = "x-forge-probe"
+
+  /** The forge's own endpoint in the application, open to the core alone (forge/src/api.rs). */
+  val ForgePrefix = "/_forge"
+
+  /** Where, under it, the application serves every route to the core. */
+  val CallPrefix = s"$ForgePrefix/call"
 
   def headers(as: CallAs): Seq[(String, String)] = as match
-    case CallAs.Core          => Nil
     case CallAs.StandIn(name) => Seq(StandInHeader -> name)
-    case CallAs.Probe         => Seq(ProbeHeader -> "1")
+    case CallAs.Core | CallAs.Probe => Nil
+
+  /**
+   * The path a call goes to. A route is served twice by one handler: at its own path, which the
+   * platform opens to a person's verified token alone, and under the forge's prefix, which it
+   * opens to the core alone. The core and its stand-in users go in by the second. The probe
+   * goes to the first, with nothing, which is what must be refused.
+   */
+  def target(as: CallAs, path: String): String = as match
+    case CallAs.Probe                                              => path
+    case _ if path == ForgePrefix || path.startsWith(s"$ForgePrefix/") => path
+    case _                                                         => CallPrefix + path
 
   def pathWithQuery(path: String, query: Map[String, String]): String =
     if query.isEmpty then path
@@ -53,8 +68,8 @@ object ApplicationCalls:
         .mkString("&")
 
 /**
- * The service client presents the core's certificate, so the application's access check sees
- * `caller = { kind: "service", name: <the core> }` established from the connection, not a header.
+ * The service client presents the core's certificate, so the platform and the application's access
+ * check see the calling service as the core, established from the connection, not a header.
  */
 final class ServiceClientCalls(services: () => ServiceClients, running: String, proving: String) extends ApplicationCalls:
 
@@ -72,7 +87,7 @@ final class ServiceClientCalls(services: () => ServiceClients, running: String, 
     try
       val response = services()(name).request(
         method,
-        ApplicationCalls.pathWithQuery(path, query),
+        ApplicationCalls.pathWithQuery(ApplicationCalls.target(as, path), query),
         body.map(_.render.getBytes(StandardCharsets.UTF_8)),
         body.map(_ => "application/json"),
         ApplicationCalls.headers(as)

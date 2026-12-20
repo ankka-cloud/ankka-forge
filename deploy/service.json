@@ -2,7 +2,7 @@
   "name": "forge",
   "service": {
     "image": "ankka-forge:0.1.0-SNAPSHOT",
-    "runtime": "0.21.0",
+    "runtime": "0.22.0",
     "env": [
       {
         "name": "FORGE_PROJECT",

@@ -41,14 +41,14 @@ in the middle of: a builder always sees an answer or a statement that there was 
 ## Builder
 
 One task per change, with the proposal and the current purpose as its instructions, and the rules of
-the platform's guidance for TypeScript services from the start.
+the platform's guidance for Rust services from the start.
 
 | Tool | Does |
 |---|---|
 | `list_files`, `read_file` | Read the change's branch, with staged edits applied |
-| `write_file`, `delete_file` | Stage an edit. Refused outside `src/` and `test/` |
+| `write_file`, `delete_file` | Stage an edit. Refused outside `src/` and `tests/`, and for `src/main.rs` |
 | `read_guidance` | A page of the platform's guidance, for the platform version the template was made from |
-| `check` | Commits the staged edits with a message, waits for the repository's workflow, and returns `passed` or what failed: type errors and failing tests |
+| `check` | Commits the staged edits with a message, waits for the repository's workflow, and returns `passed` or what failed: the compiler's and the linter's errors, and failing tests |
 | `prove` | Deploys the last checked commit to the proving copy and examines it; returns `passed` or each failure |
 
 Staging changes only the core's own record; nothing reaches GitHub until `check`. The agent ends its
@@ -56,8 +56,8 @@ task with `complete_task` or `fail_task`, and the core accepts `complete_task` o
 head is the commit that was last proven and passed. `check` and `prove` are refused, with the reason,
 once a limit is reached or the change is cancelled.
 
-The agent cannot add packages: it has no shell to regenerate the lockfile the repository's workflow
-installs from, so the application is written with the platform's SDK and what Node provides.
+The agent cannot add crates: the dependency list and its lockfile are protected files, so the
+application is written with the platform's SDK, `serde` and Rust's standard library.
 
 ## Judge
 

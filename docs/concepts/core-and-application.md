@@ -9,7 +9,7 @@ related: [concepts/changes.md, concepts/roles-and-access.md, reference/applicati
 
 An instance has two parts. The **core** is what the operator installs: a Scala ankka service holding
 the conversation, the agents, the loop that builds and deploys, and the answers to questions. The
-**application** is what the instance has built for its purpose: one TypeScript ankka service, written
+**application** is what the instance has built for its purpose: one Rust ankka service, written
 by the agent, in one GitHub repository, changed again and again. The agent can change the application
 and cannot change the core, so whatever it writes, the machinery that checks and deploys its work is
 the same machinery that was installed.
@@ -25,8 +25,8 @@ Everything runs in one ankka project, and so in one Kubernetes namespace, `ankka
 | `application-proving-<epoch>` | The proving copy, where every version is checked first | No |
 
 The names `forge` and `application` are configuration (`FORGE_CORE_SERVICE`, `FORGE_APPLICATION`). Each
-service has its own store in the project's database. A TypeScript service runs as two containers, the
-application's code and the ankka sidecar, so its pods show `2/2`; the core shows `1/1`.
+service has its own store in the project's database. The application runs as two containers, its own
+process and the ankka sidecar, so its pods show `2/2`; the core shows `1/1`.
 
 ## What the core holds
 
@@ -57,7 +57,7 @@ HTTP. Whatever the agent writes, it cannot reach the core's process, its credent
 
 ## Why the repository builds and the core deploys
 
-The repository's workflow type-checks and tests every commit and pushes its image to `ghcr.io`, using
+The repository's workflow lints and tests every commit and pushes its image to `ghcr.io`, using
 nothing but the job's own token. There is no deploy workflow and no credential for the installation in
 the repository: the core deploys, with a deploy token the operator gave it. A hosted workflow run
 could not reach an installation that is not on the internet, and one repository would otherwise need

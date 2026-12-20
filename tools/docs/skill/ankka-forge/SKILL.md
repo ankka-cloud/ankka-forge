@@ -21,7 +21,7 @@ pages:
 
 # Using an ankka-forge instance
 
-An instance is a core that writes, proves and deploys one TypeScript application beside itself, from a
+An instance is a core that writes, proves and deploys one Rust application beside itself, from a
 purpose a builder states in conversation. Everything a builder does goes through the core's page or its
 `/api` routes; everything an application user does is a call to the application with a token.
 

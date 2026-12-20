@@ -15,7 +15,7 @@ class TurnRestartSuite extends ChangeScripts:
 
   test("a turn whose agent call is interrupted ends as not answered, saying so") {
     val p = propose(carol, Samples.stock, "Run the stock room.")
-    scriptBuilder(Map("src/components.ts" -> "// one\n"))
+    scriptBuilder(Map("src/lib.rs" -> "// one\n"))
     assertEquals(ended(confirm(carol, p)).outcome.map(_.result), Some(Stage.Done))
     application.store(Deployment.Running, "widget", 5)
 

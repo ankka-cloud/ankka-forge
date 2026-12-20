@@ -51,7 +51,7 @@ object SpecMatch:
       routes.get((o.method, normalise(o.path))) match
         case None => Some(s"operation '${o.id}' (${o.method} ${o.path}) is not a route this version offers")
         case Some(r) if o.changes && !r.changes =>
-          Some(s"operation '${o.id}' changes something, and its route is not marked { changes: true }")
+          Some(s"operation '${o.id}' changes something, and its route is not followed by .changes()")
         case Some(r) if o.reads && r.changes =>
           Some(s"operation '${o.id}' only reads, and its route ${r.method} ${r.path} is marked as changing")
         case _ => None
@@ -91,9 +91,12 @@ object SpecMatch:
   def idOf(item: Json, kind: RecordKind): Option[String] =
     item(kind.id).orElse(item("id")).flatMap(j => j.asString.orElse(j.asDouble.map(d => if d.isWhole then d.toLong.toString else d.toString)))
 
-/** Every route refuses a caller with no credentials (FR-027a). */
+/**
+ * Every route refuses a caller with no credentials (FR-027a). The core calls each route at its own
+ * path with no token, where the platform itself must answer 401 before the application is asked.
+ */
 object Probe:
-  val Refused: Set[Int] = Set(400, 401)
+  val Refused: Set[Int] = Set(401)
 
   def problems(spec: VersionSpec, calls: ApplicationCalls, to: Deployment = Deployment.Proving): Vector[String] =
     spec.routes.filterNot(_.path.startsWith("/_forge")).flatMap { r =>
@@ -101,9 +104,8 @@ object Probe:
       val body = Option.when(r.method != "GET")(Json.obj())
       try
         val answer = calls.call(to, CallAs.Probe, r.method, path, Map.empty, body)
-        // 401 is the access check refusing. 400 is the platform refusing a body that does not decode,
-        // before any handler, and so before the access check: the request reached nothing. Anything
-        // else got further than it may.
+        // 401 is the platform refusing a request with no verified token. Anything else got further
+        // than it may.
         Option.when(!Probe.Refused.contains(answer.status))(
           s"the route ${r.method} ${r.path} answered a caller with no credentials ${answer.status}; every route must refuse with 401"
         )

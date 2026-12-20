@@ -361,7 +361,7 @@ final class ChangeWorkflow(context: WorkflowContext) extends Workflow[ChangeFlow
       step(StepKind.Probe, "The commit changes what only the forge may change", detail = Some(Json.obj("problems" -> Json.Arr(protectedProblems.map(Json.str)))), key = Some(s"protected-$commit"))
       answer(flow.copy(proven = Some(Proven(commit, passed = false, ""))), passed = false, protectedProblems.mkString("\n"))
     else
-      val descriptor = Descriptors.compose(w.config, Target.Proving, commit, w.oidc.keysJson())
+      val descriptor = Descriptors.compose(w.config, Target.Proving, commit)
       val generation = Steps.applyOnce(w, descriptor)
       step(StepKind.Deployment, s"Deploying ${commit.take(7)} to the proving copy", detail = Some(Json.obj("image" -> Json.str(descriptor.service.image), "generation" -> Json.num(generation.toDouble))), key = Some(s"prove-deploy-$commit"))
       stepEffects.updateState(flow.copy(generation = Some(generation), waitingSince = Some(now))).thenTransitionTo(ChangeWorkflow.provingWaitStep.ref)
@@ -449,7 +449,7 @@ final class ChangeWorkflow(context: WorkflowContext) extends Workflow[ChangeFlow
   def replace: StepEffect = outside(ChangeWorkflow.replaceStep.ref) {
     val flow   = s
     val commit = flow.proven.get.commit
-    val descriptor = Descriptors.compose(w.config, Target.Running, commit, w.oidc.keysJson())
+    val descriptor = Descriptors.compose(w.config, Target.Running, commit)
     val generation = Steps.applyOnce(w, descriptor)
     val version = Version(s"v-${commit.take(7)}", commit, descriptor.service.image, Descriptors.toJson(descriptor), now)
     step(StepKind.Deployment, s"Replacing the running application with ${commit.take(7)}", detail = Some(Json.obj("image" -> Json.str(descriptor.service.image), "generation" -> Json.num(generation.toDouble))), key = Some(s"replace-$commit"))

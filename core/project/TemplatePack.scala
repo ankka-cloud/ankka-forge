@@ -14,11 +14,11 @@ object TemplatePack {
 
   /** Paths the agent may write. Everything else the template holds is protected. */
   def owner(path: String): String =
-    if (path.startsWith("src/") || path.startsWith("test/")) "agent"
+    if (path != "src/main.rs" && (path.startsWith("src/") || path.startsWith("tests/"))) "agent"
     else if (path == "PURPOSE.md") "core"
     else "protected"
 
-  private val excluded = Set("node_modules", ".DS_Store")
+  private val excluded = Set("target", ".DS_Store")
 
   def gitBlobSha(bytes: Array[Byte]): String = {
     val digest = MessageDigest.getInstance("SHA-1")

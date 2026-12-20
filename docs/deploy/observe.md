@@ -69,8 +69,8 @@ The log records argument kinds and sizes, never their content, and never a crede
 
 ## The application's output
 
-The platform does not return the output of a TypeScript service, so neither the instance nor the agent
-sees the application's log. With cluster access, an operator can read it directly:
+The instance does not read the application's output, so neither it nor the agent sees the
+application's log. With cluster access, an operator can read it directly:
 
 ```bash
 kubectl -n ankka-<project> logs deploy/application -c application-app

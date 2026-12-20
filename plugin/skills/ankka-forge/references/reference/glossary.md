@@ -7,10 +7,10 @@ Source: https://forge.ankka.cloud/reference/glossary/
 answer each must get. Written with the proposal, run by the core against the proving copy, and not
 alterable by the agent. Decides whether a version can run.
 
-**Access check**: The fixed part of the application, in `forge/access.ts`, that decides who may call it
+**Access check**: The fixed part of the application, in the protected `forge` crate, that decides who may call it
 and tells the rest of it who is calling. Supplied with the template; the agent cannot change it.
 
-**Application**: What the instance has built for its purpose: one TypeScript ankka service, in one
+**Application**: What the instance has built for its purpose: one Rust ankka service, in one
 repository, at its own address. Its state is `none`, `changing`, `running` or `failed`.
 
 **Application user**: A person holding the `forge-application-user` role, who may call the

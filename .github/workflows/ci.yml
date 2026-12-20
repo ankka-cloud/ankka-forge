@@ -1,5 +1,6 @@
-# This repository's checks: the core's tests, and the application template's own tests (the access
-# check and the guard). Both need Docker, which a GitHub-hosted runner has. Needs no secrets.
+# This repository's checks: the core's tests, and the application template's own (the access check,
+# the guard and the Builder's examples). Both need Docker, which a GitHub-hosted runner has. Needs no
+# secrets.
 #
 # Only pull requests are built. `main` is protected and requires every job here on a head that is
 # up to date with it, so the commit a merge puts on `main` is the tree that was tested and nothing
@@ -37,16 +38,18 @@ jobs:
         working-directory: application-template
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # The compiler the template's rust-toolchain.toml names.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
         with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: application-template/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      # The Builder's instructions teach by example; the examples must type-check and pass.
+          workspaces: application-template
+      # As the application's own workflow does it: warnings are errors, formatting is not checked.
+      - run: cargo clippy --workspace --all-targets --features slow --locked -- -D warnings
+      - run: cargo test --workspace --features slow --locked
+      # The Builder's instructions teach by example; the examples must compile, lint and pass.
       - run: ../tools/check-builder-examples.sh
+      # The image the application's workflow builds: the template alone must build one.
+      - run: docker build -t application-template .
 
   # Every commit of a pull request, and its title, is a Conventional Commit. The title becomes the
   # squash commit on main. Dependabot's are not checked; whoever merges one retitles it.

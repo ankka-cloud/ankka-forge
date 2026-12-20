@@ -12,10 +12,11 @@ import java.nio.charset.StandardCharsets.UTF_8
 class ProtectedPathsSuite extends munit.FunSuite:
 
   private val template = Template.of(Map(
-    "forge/access.ts"          -> "// the access check\n",
+    "forge/src/access.rs"      -> "// the access check\n",
     ".github/workflows/ci.yml" -> "name: ci\n",
-    "package.json"             -> "{}\n",
-    "src/components.ts"        -> "export const components = []\n"
+    "Cargo.toml"               -> "[package]\n",
+    "src/main.rs"              -> "fn main() {}\n",
+    "src/lib.rs"               -> "pub fn components(app: forge::App) -> forge::App { app }\n"
   ))
 
   private def repository(): (FakeGitHub, String) =
@@ -33,16 +34,23 @@ class ProtectedPathsSuite extends munit.FunSuite:
 
   test("a commit that only touches the agent's paths passes") {
     val (gh, main) = repository()
-    val edit = commitOn(gh, main, Map("src/components.ts" -> Some("// mine\n"), "test/a.test.ts" -> Some("// a test\n")))
+    val edit = commitOn(gh, main, Map("src/lib.rs" -> Some("// mine\n"), "tests/item.rs" -> Some("// a test\n")))
     assertEquals(ProtectedPaths.problems(gh, template, edit, Some(main)), Vector.empty)
   }
 
   test("a commit that changes, or removes, a protected file fails, naming it") {
     val (gh, main) = repository()
-    val changed = commitOn(gh, main, Map("forge/access.ts" -> Some("// open to everyone\n")))
-    assertEquals(ProtectedPaths.problems(gh, template, changed, Some(main)), Vector("the protected file 'forge/access.ts' differs from the forge's template"))
+    val changed = commitOn(gh, main, Map("forge/src/access.rs" -> Some("// open to everyone\n")))
+    assertEquals(ProtectedPaths.problems(gh, template, changed, Some(main)), Vector("the protected file 'forge/src/access.rs' differs from the forge's template"))
     val removed = commitOn(gh, main, Map(".github/workflows/ci.yml" -> None))
     assertEquals(ProtectedPaths.problems(gh, template, removed, Some(main)), Vector("the protected file '.github/workflows/ci.yml' is missing"))
+  }
+
+  test("the entry point is the forge's, though it is under src/") {
+    val (gh, main) = repository()
+    assert(template.protectedBlobs.contains("src/main.rs"))
+    val changed = commitOn(gh, main, Map("src/main.rs" -> Some("fn main() { /* mine */ }\n")))
+    assertEquals(ProtectedPaths.problems(gh, template, changed, Some(main)), Vector("the protected file 'src/main.rs' differs from the forge's template"))
   }
 
   test("a commit that adds a file outside the agent's paths fails, naming it") {
@@ -51,12 +59,17 @@ class ProtectedPathsSuite extends munit.FunSuite:
     assertEquals(ProtectedPaths.problems(gh, template, added, Some(main)), Vector("'.github/workflows/deploy.yml' is outside the paths the agent may write, and it changed"))
   }
 
-  test("the agent's tools refuse any path outside src/ and test/") {
+  test("the agent's tools refuse any path outside src/ and tests/, and the entry point") {
     val kit = EventSourcedTestKit.of(WorkspaceEntity, "c-1")
-    for path <- Seq("forge/access.ts", ".github/workflows/ci.yml", "package.json", "src/../forge/access.ts", "/etc/passwd", "PURPOSE.md") do
+    val refusedPaths = Seq(
+      "forge/src/access.rs", ".github/workflows/ci.yml", "Cargo.toml", "Cargo.lock", "build.rs", "src/main.rs", "./src/main.rs",
+      "src/../forge/src/access.rs", "test/a.rs", "/etc/passwd", "PURPOSE.md"
+    )
+    for path <- refusedPaths do
       val refused = kit.call(WorkspaceEntity.stage)(StageFile(path, Some("x")))
       assertEquals(refused.error.code, ErrorCode.Forbidden, path)
-    val accepted = kit.call(WorkspaceEntity.stage)(StageFile("./src/a.ts", Some("x")))
+    val accepted = kit.call(WorkspaceEntity.stage)(StageFile("./src/a.rs", Some("x")))
     assertEquals(accepted.events.size, 1)
-    assertEquals(kit.currentState.staged.keySet, Set("src/a.ts"))
+    kit.call(WorkspaceEntity.stage)(StageFile("tests/a.rs", Some("x"))): Unit
+    assertEquals(kit.currentState.staged.keySet, Set("src/a.rs", "tests/a.rs"))
   }

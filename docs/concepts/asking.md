@@ -48,8 +48,8 @@ nothing records looking. When the missing piece is a reading operation the appli
 instance offers a proposal that adds it, which is how a question it cannot answer today becomes one it
 can answer after the next change.
 
-The application's own output is not among its sources: the platform does not return the logs of a
-TypeScript service. A question that needs them is answered as one it cannot know.
+The application's own output is not among its sources: the instance does not read the application's
+logs. A question that needs them is answered as one it cannot know.
 
 ## Answers resting on a listing
 

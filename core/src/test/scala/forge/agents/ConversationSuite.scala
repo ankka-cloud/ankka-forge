@@ -25,7 +25,7 @@ class ConversationSuite extends ChangeScripts:
 
   test("the instance is built, and people store records through it") {
     val p = propose(carol, Samples.stock, "Run the stock room.")
-    scriptBuilder(Map("src/components.ts" -> "// one\n"))
+    scriptBuilder(Map("src/lib.rs" -> "// one\n"))
     assertEquals(ended(confirm(carol, p)).outcome.map(_.result), Some(Stage.Done))
     application.store(Deployment.Running, "widget", 5)
   }

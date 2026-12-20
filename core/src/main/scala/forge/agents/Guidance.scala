@@ -4,7 +4,7 @@ import com.github.plokhotnyuk.jsoniter_scala.core.{readFromArray, JsonValueCodec
 import ankka.core.Codecs
 
 /**
- * The platform's guidance for writing TypeScript services, at the platform version the core was
+ * The platform's guidance for writing Rust services, at the platform version the core was
  * built with (research.md R11): seven skills' rules, always in the Builder's instructions, and the
  * reference pages behind them, read on demand with `read_guidance`.
  */
@@ -15,7 +15,7 @@ object Guidance:
   private given JsonValueCodec[Index] = Codecs.make
 
   val Skills: Vector[String] =
-    Vector("ankka", "ankka-typescript", "ankka-entities", "ankka-views-consumers", "ankka-workflows", "ankka-agents", "ankka-endpoints")
+    Vector("ankka", "ankka-rust", "ankka-entities", "ankka-views-consumers", "ankka-workflows", "ankka-agents", "ankka-endpoints")
 
   private def resource(name: String): Option[Array[Byte]] =
     Option(getClass.getClassLoader.getResourceAsStream(name)).map { in =>

@@ -1,13 +1,13 @@
 # ankka-forge
 
-> An ankka instance that builds its own application — a builder states its purpose in conversation, and the instance writes, proves and deploys a TypeScript ankka service beside itself.
+> An ankka instance that builds its own application — a builder states its purpose in conversation, and the instance writes, proves and deploys a Rust ankka service beside itself.
 
 Source: https://forge.ankka.cloud/
 An ankka-forge instance is installed empty on an [ankka](https://docs.ankka.cloud/) installation. A
 **builder** signs in and tells it, in a few sentences, what it is for. The instance answers with a
 **proposal**: the operations the application will offer, what it leaves out and why, and the
 **acceptance checks** that will decide whether it works. When the builder confirms, the instance's agent
-writes a TypeScript ankka service into a GitHub repository, the repository's workflow tests and builds
+writes a Rust ankka service into a GitHub repository, the repository's workflow tests and builds
 every attempt, and the core proves each version on a copy of the application before it replaces the
 one people use. Told more, the same application grows. Asked, the instance answers questions about
 itself from what it can read, and can change nothing while it does.
@@ -37,7 +37,7 @@ itself from what it can read, and can change nothing while it does.
 | Part | What it is |
 |---|---|
 | The core | A Scala ankka service the operator installs: the conversation, the agents, the loop that builds and deploys, and the answers to questions. The agent cannot change it. |
-| The application | One TypeScript ankka service, written by the agent, in one GitHub repository, at its own address. It starts as nothing. |
+| The application | One Rust ankka service, written by the agent, in one GitHub repository, at its own address. It starts as nothing. |
 | The proving copy | The application deployed a second time, not exposed, where every new version is checked first. |
 | The repository | The application's source, created by the core from a template it carries. Its `main` is always the running version. |
 

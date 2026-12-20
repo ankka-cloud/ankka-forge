@@ -5,7 +5,7 @@
 # `uv run --project tools/docs docs build`. The documentation is not published: the site is built and
 # checked, and read from target/docs-site or with `docs serve`. See docs/contributing/documentation.md.
 site_name: ankka-forge
-site_description: An ankka instance that builds its own application — a builder states its purpose in conversation, and an agent writes, proves and deploys a TypeScript ankka service beside it.
+site_description: An ankka instance that builds its own application — a builder states its purpose in conversation, and an agent writes, proves and deploys a Rust ankka service beside it.
 site_url: https://forge.ankka.cloud/
 repo_url: https://github.com/ankka-cloud/ankka-forge
 repo_name: ankka-cloud/ankka-forge
@@ -69,7 +69,7 @@ extra:
     kept:
       job: false
     facets:
-      languages: [scala, typescript]
+      languages: [scala, rust]
     skills:
       source: tools/docs/skill
       targets:

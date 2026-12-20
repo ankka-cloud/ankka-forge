@@ -3,9 +3,9 @@
 > What is in the repository an instance creates, which paths are protected and which the agent writes, how branches and commits are used, what the workflow does, and the access check's contract.
 
 Source: https://forge.ankka.cloud/reference/application-repository/
-The application is one TypeScript ankka service in one private GitHub repository, created by the core
-from a template it carries and written only by the core. The template is the platform's TypeScript
-project template with the forge's fixed parts added under `forge/`. A developer who has never used the
+The application is one Rust ankka service in one private GitHub repository, created by the core from
+a template it carries and written only by the core. The template is the platform's Rust project
+template with the forge's fixed parts added as a crate, `forge`. A developer who has never used the
 forge can clone it, test it and deploy it by hand by following its README.
 
 ## Layout
@@ -15,19 +15,22 @@ the agent's tools accept. **C** core: written by the core for each change.
 
 | Path | Owner | What it is |
 |---|---|---|
-| `.github/workflows/ci.yml` | P | Type-check, test, then build and push the image. The only workflow |
-| `forge/access.ts` | P | The access check and the route builders every route uses |
-| `forge/main.ts` | P | The entry point: registers `src/components.ts` and the `/_forge` endpoint |
-| `forge/topics.ts` | P | `topic(name)`: the topic name for this deployment |
-| `forge/test/guard.test.ts` | P | Fails the build when any route is outside the access check |
-| `forge/test/access.test.ts` | P | The access check's own tests |
-| `package.json`, `package-lock.json` | P | Fixed dependencies: `ankka` and the test tooling |
-| `tsconfig.json`, `Dockerfile`, `.dockerignore`, `.gitignore`, `docker-compose.yml` | P | As the platform's template, with `forge/` added |
+| `.github/workflows/ci.yml` | P | Lint, test, then build and push the image. The only workflow |
+| `forge/src/access.rs` | P | The access check: who may call, decided from what the platform established |
+| `forge/src/api.rs` | P | `Api`, `Routes` and `App`: the only way the application has a route |
+| `forge/src/guard.rs`, `forge/src/spec.rs` | P | What the guard test refuses, and the `/_forge/spec` document |
+| `forge/src/topics.rs` | P | `topic(name)`: the topic name for this deployment |
+| `forge/src/testing.rs` | P | Calling the application in a test, as a named user |
+| `forge/tests/**` | P | The access check's and the guard's own tests |
+| `src/main.rs` | P | The entry point: `forge::run(application::components)`, and the guard test |
+| `Cargo.toml`, `Cargo.lock` | P | Fixed dependencies: `ankka`, `forge`, `serde` and `serde_json`. `unsafe` code is forbidden |
+| `rust-toolchain.toml` | P | The compiler every build uses |
+| `Dockerfile`, `.dockerignore`, `.gitignore`, `docker-compose.yml` | P | As the platform's template, with the `forge` crate added |
 | `service.json` | P | A descriptor for deploying by hand; the core does not use it |
 | `README.md` | P | How to test, run and deploy by hand |
 | `PURPOSE.md` | C | The purpose this version was built to, and its acceptance checks |
-| `src/components.ts` | A | `export const components = [...]`: every component class |
-| `src/**`, `test/**` | A | The application and its own tests |
+| `src/lib.rs` | A | `pub fn components(app: forge::App) -> forge::App`: every component and API |
+| `src/**` but `src/main.rs`, `tests/**` | A | The application and its own tests |
 
 There is no deploy workflow and no credential for an installation in the repository.
 
@@ -46,65 +49,94 @@ There is no deploy workflow and no credential for an installation in the reposit
 
 On every push to any branch:
 
-1. Job `test`: `npm ci`, `npm run typecheck`, `npm test`. `npm test` runs `forge/test/**` and `test/**`,
-   including the integration tests that start Postgres and the real ankka sidecar in Docker.
+1. Job `test`: `cargo clippy --workspace --all-targets --features slow --locked -- -D warnings`, then
+   `cargo test --workspace --features slow --locked`. A compiler or lint warning fails the job.
+   Formatting is not checked. The tests are `forge`'s and the application's, including the tests that
+   start Postgres and the real ankka sidecar in Docker.
 2. Job `image`, after `test`, with `packages: write`: build and push
-   `ghcr.io/<owner>/<repository>:<commit sha>`.
+   `ghcr.io/<owner>/<repository>:<commit sha>`. The image holds the compiled service and nothing else
+   to run.
 
 A commit is deployable when its run concluded `success`; its image is the one tagged with its SHA.
 
-## `forge/access.ts`
+The dependencies are compiled in an image layer of their own, and both jobs keep a cache between
+runs, so a commit that changes only the application's source does not compile the dependencies again.
 
-```ts
-import { Endpoint, s } from "ankka"
-import { api, who } from "../forge/access.ts"
+## The `forge` crate
 
-export class ItemEndpoint extends Endpoint {
-  static readonly prefix = "/items"
-  static readonly acl = api.acl
-  static readonly routes = {
-    getItem: api.get("/{id}", Item, (ep: ItemEndpoint, req) => /* ... */),
-    receive: api.post("/{id}/stock", Receive, Done, (ep: ItemEndpoint, req, body) => /* ... */),
-    lookUp:  api.get("/{code}/target", s.string, (ep: ItemEndpoint, req) => /* ... */, { changes: true }),
-  }
+```rust
+use ankka::prelude::*;
+use forge::{Api, Routes};
+
+pub struct ItemApi;
+
+impl ItemApi {
+    async fn get(request: &Request) -> Result<Item, HttpProblem> { /* ... */ }
+    async fn receive(request: &Request, body: Receive) -> Result<Done, HttpProblem> { /* ... */ }
+    async fn look_up(request: &Request) -> Result<String, HttpProblem> { /* ... */ }
+}
+
+impl Api for ItemApi {
+    const ID: &'static str = "ItemApi";
+    const PREFIX: &'static str = "/items";
+
+    fn routes() -> Routes<ItemApi> {
+        Routes::new()
+            .get("/{itemId}", ItemApi::get)
+            .post("/{itemId}/stock", ItemApi::receive)
+            .get("/{code}/target", ItemApi::look_up)
+            .changes()
+    }
 }
 ```
 
-| Export | What it is |
+| Item | What it is |
 |---|---|
-| `api.acl` | The one ACL every endpoint declares. Admits the installation's gateway and the core |
-| `api.get`, `api.post`, `api.put`, `api.patch`, `api.del`, `api.sse` | The SDK's route builders, wrapped so the handler runs only after the access check passes |
-| `{ changes: true }` | On a `get` or `sse` route that changes something. Required for every operation the purpose marks as changing |
-| `who()` | The current caller, `{ subject, name, kind }`; `kind` is `person`, `stand-in` or `core`. `subject` is stable for a person |
+| `forge::Api` | What an API implements: an id, a path prefix and its routes. The application never implements the platform's `Endpoint` |
+| `forge::Routes` | `get`, `post`, `put`, `patch`, `delete` and `sse`, each taking the SDK's handler. The handler runs only after the access check passes |
+| `.changes()` | After a `get` or `sse` route that changes something. Required for every operation the purpose marks as changing |
+| `forge::App` | What `components` is given: `register` for a component, `api` for an API |
+| `forge::who(request)` | The current caller: `subject`, `name` and `kind`, which is a person, a stand-in user or the core. `subject` is stable for a person |
+| `forge::topic(name)` | The name of a topic for this deployment |
+| `forge::testing` | `app(components).as_user("alice")` calls the application in memory; `start(components)` runs it beside the real sidecar |
+
+### Two paths to one handler
+
+`forge` gives every route to the platform twice. At its own path, such as `/items/{itemId}`, the route
+asks the platform for a verified token: the platform checks the token against the issuer the core
+named in the service's descriptor and answers `401` itself when there is none. Under `/_forge/call`,
+such as `/_forge/call/items/{itemId}`, the route is open to the core's service identity alone. Both
+run the same handler after the same check. No token is read or verified in the application's process.
 
 ### The decision
 
-The check decides from the caller the platform established for the connection, never from a header
-alone.
+The check decides from the caller and the person the platform established for the connection, never
+from a header alone.
 
-| Caller | Mode | Admitted to | Otherwise |
-|---|---|---|---|
-| A person, through the gateway | `running` | Every route, with a bearer token that verifies against `FORGE_JWKS`, has issuer `FORGE_ISSUER` and audience `FORGE_AUDIENCE`, has not expired, and carries `FORGE_APPLICATION_ROLE` | `401` without a valid token, `403` without the role |
-| A person, through the gateway | `proving` | Nothing: the proving copy is not exposed | `403` |
-| The core | either | Routes that only read | `403` |
-| The core with `x-forge-stand-in: <name>` | `running` | Nothing | `403` |
-| The core with `x-forge-stand-in: <name>` | `proving` | Every route, as that stand-in user | |
-| The core with `x-forge-probe` | either | Nothing; answered as a caller with no token | `401` |
-| Any other service | either | Nothing | `403` |
-| A local caller | `local` | Every route, as the stand-in user named by `x-forge-stand-in` | `401` |
+| Caller | Path | Mode | Admitted to | Otherwise |
+|---|---|---|---|---|
+| A person, through the gateway | the route's own | `running` | Every route, with a token the platform verified against the installation's identity provider and that carries `FORGE_APPLICATION_ROLE` | `401` from the platform without a verified token, `403` without the role |
+| A person, through the gateway | the route's own | `proving` | Nothing: the proving copy is not exposed | `403` |
+| Anyone else | the route's own | any | Nothing | `401` from the platform, or `403` |
+| The core | `/_forge/call` | `running`, `proving` | Routes that only read | `403` |
+| The core with `x-forge-stand-in: <name>` | `/_forge/call` | `running` | Nothing | `403` |
+| The core with `x-forge-stand-in: <name>` | `/_forge/call` | `proving` | Every route, as that stand-in user | |
+| Any other service | `/_forge/call` | any | Nothing | `403` from the platform |
+| A local caller | `/_forge/call` | `local` | Every route, as the stand-in user named by `x-forge-stand-in` | `401` |
 
-`forge/main.ts` refuses to start in a cluster without `FORGE_MODE`, so `local` cannot be reached on a
+`forge::run` refuses to start in a cluster without `FORGE_MODE`, so `local` cannot be reached on a
 deployed service.
 
 ## `/_forge/spec`
 
-`forge/main.ts` registers one endpoint of its own, admitted to the core alone:
+`forge` registers one endpoint of its own, at `/_forge`, admitted to the core alone. Beside the routes
+under `/_forge/call` it answers `GET /_forge/spec`:
 
 ```json
 {
-  "template": "1",
-  "sdk": "0.21.0",
-  "routes": [ { "method": "GET", "path": "/items/{id}", "streaming": false, "changes": false } ],
+  "template": "2",
+  "sdk": "0.22.0",
+  "routes": [ { "method": "GET", "path": "/items/{itemId}", "streaming": false, "changes": false } ],
   "components": [ { "id": "item", "kind": "event-sourced-entity" } ],
   "topics": { "consumes": ["proving.3.deliveries"], "produces": ["proving.3.shipments"] }
 }
@@ -113,19 +145,21 @@ deployed service.
 The core uses it to probe every route, to match the routes against the purpose's operations, and to
 learn which topics the proving copy uses.
 
-## `forge/topics.ts`
+## `forge::topic`
 
-```ts
-static readonly topic = topic("deliveries")   // "deliveries" running, "proving.3.deliveries" on the proving copy
+```rust
+fn source() -> Source {
+    Source::topic(forge::topic("deliveries")) // "deliveries" running, "proving.3.deliveries" on the proving copy
+}
 ```
 
 A topic named any other way would be the same topic on both deployments, so the proving copy would read
 the running application's messages. The guard test refuses it.
 
-## `forge/test/guard.test.ts`
+## The guard test
 
-Builds the service's registry without starting it and fails, naming the route or component, when an
-endpoint other than `/_forge` declares an ACL other than `api.acl`, or a route declares its own; when a
-route's handler was not made by a builder from `forge/access.ts`; when an endpoint claims `/_forge`; or
-when a topic name was not made by `topic()`. It runs in every workflow run, so a commit that fails it
-has no image.
+`src/main.rs` holds one test. It builds the service without starting it and fails, naming the route or
+component, when an endpoint or a route carries an access rule other than the two `forge` gives; when
+the service has an MCP endpoint; or when a topic name was not made by `forge::topic`. An application
+cannot claim `/_forge` or register a platform endpoint of its own, because `forge::App` has no way to
+say so. The test runs in every workflow run, so a commit that fails it has no image.

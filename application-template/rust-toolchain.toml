@@ -1,0 +1,5 @@
+# PROTECTED: part of the forge's template. One compiler for every commit, the one the image is built
+# with, so that a new release's lints never fail a commit that changed nothing.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy"]
