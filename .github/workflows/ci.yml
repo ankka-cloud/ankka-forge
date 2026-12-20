@@ -1,13 +1,22 @@
 # This repository's checks: the core's tests, and the application template's own tests (the access
-# check and the guard). Both need Docker, which a GitHub-hosted runner has.
+# check and the guard). Both need Docker, which a GitHub-hosted runner has. Needs no secrets.
+#
+# Only pull requests are built. `main` is protected and requires every job here on a head that is
+# up to date with it, so the commit a merge puts on `main` is the tree that was tested and nothing
+# builds it again. `workflow_dispatch` runs the jobs on demand, on any branch.
 name: ci
 on:
-  push:
   pull_request:
+  workflow_dispatch:
+
+# A push to a pull request replaces the run of the commit before it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   core:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: core
@@ -22,7 +31,7 @@ jobs:
       - run: sbt test
 
   application-template:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: application-template
@@ -38,3 +47,16 @@ jobs:
       - run: npm test
       # The Builder's instructions teach by example; the examples must type-check and pass.
       - run: ../tools/check-builder-examples.sh
+
+  # Every commit of a pull request, and its title, is a Conventional Commit. The title becomes the
+  # squash commit on main. Dependabot's are not checked; whoever merges one retitles it.
+  commits:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    env:
+      TITLE: ${{ github.event.pull_request.title }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: .githooks/check-commits "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
