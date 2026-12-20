@@ -1,5 +1,6 @@
-# The documentation: built and checked on every pull request and every push to main. It is not
-# published; the built site is kept as the run's artifact, to download and open.
+# The documentation: built and checked on every pull request that touches it, and on demand. It is
+# not published; the built site is kept as the run's artifact, to download and open. Not a required
+# check: a pull request that touches none of these paths does not run it.
 name: docs
 on:
   pull_request:
@@ -10,8 +11,6 @@ on:
       - 'mkdocs.yml'
       - 'plugin/**'
       - 'README.md'
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:

@@ -23,7 +23,10 @@ cd application-template && npm ci && npm test         # the access check and the
 tools/check-builder-examples.sh                       # the Builder agent's examples type-check and pass
 ```
 
-CI (`.github/workflows/ci.yml`) runs all three on every push. The template's tests start Postgres and the
+CI (`.github/workflows/ci.yml`) runs all three on every pull request, and checks that each commit and
+the pull request's title are Conventional Commits. `main` takes changes by pull request only, with those
+checks passed on a head up to date with it, and nothing is built again after a merge. Enable the same
+commit check locally with `git config core.hooksPath .githooks`. The template's tests start Postgres and the
 platform's sidecar in Docker; the sidecar image is published for amd64 only, so on an arm64 machine they
 run emulated and take longer.
 
