@@ -1,10 +1,72 @@
 # ankka-forge
 
-An ankka service that builds itself. An operator installs a forge instance on an ankka
-installation; a builder signs in, tells it what it is for, and the instance writes that as a
-TypeScript service, checks it, proves it on a copy of itself and deploys it beside itself. Told
-more, the same application grows. Asked, the instance answers questions about itself from what it
-can read, and can change nothing while it does.
+[![ci](https://github.com/ankka-cloud/ankka-forge/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/ankka-cloud/ankka-forge/actions/workflows/ci.yml) [![license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE.md)
+
+**Describe the system you need. It builds itself.**
+
+ankka-forge is an application that starts empty and grows into the one you asked for. You run one
+forge instance on an [ankka](https://docs.ankka.cloud/) cluster, open its page, and say in a few
+sentences what the system is for. The instance answers with a proposal you can read: what the system
+will do, what it leaves out and why, and the checks that will decide whether it works. Confirm it,
+and the instance writes the service, tests it, proves it on a copy of itself, and puts it into
+service at its own address. Say more later, and the same application grows.
+
+There is no terminal, no project to set up and no code to read. The conversation is the
+specification, and the person in it does not need to be a developer.
+
+## Why
+
+Getting a service onto a platform today is a developer's job: write the code, write the tests, build
+an image, deploy it, and do it all again for every change. An agent in a terminal shortens the
+typing and leaves the rest where it was. Someone still has to drive it, review what it wrote, and
+own the deploy.
+
+A forge instance owns the whole loop, and is built so that it can be trusted with it:
+
+- **Nothing changes until you confirm.** A conversation can store a proposal and do nothing else.
+  Confirming one is the only way code is written or a service deployed.
+- **No version reaches people unproven.** Every version passes its own tests, then every acceptance
+  check, on a second deployment with data of its own, before it replaces the one people use.
+- **People's data is read, never tested on.** Around a replacement the instance reads a sample of
+  what people stored, before and after, and puts the previous version back if a record that
+  answered before no longer does.
+- **The agent can change the application and nothing else.** The part that checks and deploys its
+  work is a fixed core it cannot touch, and the core runs none of the code the agent writes.
+- **Asking is read-only by construction.** The instance answers questions about itself and its
+  data with an agent that holds no tool that can change anything.
+- **A change survives a restart.** It is a durable workflow on ankka: it resumes where it was, and
+  nothing the outside world sees happens twice.
+
+## How it works
+
+![How ankka-forge builds an application. A builder, a person with no terminal and no code, tells the forge core what the system is for, in conversation. The core runs in an ankka project on your cluster, installed once by an operator, and the agent cannot change it. Inside the core, the Conversation answers the purpose with a proposal: the operations, what is left out, and the acceptance checks. When the builder confirms, the Builder agent writes code and tests into a GitHub repository, which holds the application's source and is written only by the forge. On every commit a workflow run tests the attempt and builds its image. The change, a durable workflow in the core, deploys that image to the proving copy, a second deployment of the application with data of its own, and runs the acceptance checks there; a failure goes back to the Builder agent. A proven version replaces the running application, one ankka service at its own address, which application users call without ever meeting the forge. Nothing is written or deployed until a proposal is confirmed, no version reaches people unproven, and the core runs none of the code the agent writes.](docs/assets/diagrams/how-it-works.svg)
+
+An instance has two parts. The **core** is what an operator installs: an ankka service holding the
+conversation, the agents and the loop that builds and deploys. The **application** is what the
+instance has built for its purpose: an ankka service the agent writes into a GitHub repository of
+its own, changed again and again. The repository's workflow tests and builds every attempt; the
+core deploys what it built to the **proving copy**, runs the acceptance checks there, and hands a
+failure back to the agent to correct. Only a version that passed everything replaces the running
+application. [How a change runs](docs/concepts/changes.md) follows one from proposal to service.
+
+## Where it is
+
+Nothing is released yet: there is no tag and no published image, and an instance is built from this
+repository. What is here works end to end. The first instance built a small shop's stock room from
+a two-sentence request in 14 minutes and four provings.
+
+What an instance does today, and what it does not:
+
+- It builds **one application, one service**, as an HTTP API. A second purpose is a second instance.
+- It writes **TypeScript**, with everything ankka offers a TypeScript service: entities, views,
+  consumers, workflows, timers, agents and endpoints. It cannot add packages.
+- The builder is **a person signed in to the instance's page**. An agent cannot yet take that seat.
+- A change is bounded: 12 attempts, 15 million model tokens and 45 minutes by default.
+
+[Limitations](docs/reference/limitations.md) is the full list, with the numbers.
+
+Where it is going: applications written in Rust, more than one service per instance, and a builder
+that is another agent as readily as a person.
 
 ## Documentation
 
@@ -36,3 +98,7 @@ artifact. The specification, plan and design the forge was built from are in
 JDK 21, sbt, Node 24 and Docker to build and test; [uv](https://docs.astral.sh/uv/) for the
 documentation. An ankka 0.21 installation, a GitHub account and two Anthropic API keys to run an
 instance.
+
+## Licence
+
+Apache 2.0. See [LICENSE.md](LICENSE.md).
