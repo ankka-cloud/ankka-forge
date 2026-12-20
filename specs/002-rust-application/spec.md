@@ -40,6 +40,16 @@ is on ankka's `main` and in no release: the published crate, the sidecar image a
 marketplace's guidance are at 0.21.0, where a Rust service is a module. Nothing here can be built
 against a release until there is one.
 
+## Clarifications
+
+### Session 2026-12-20
+
+- Q: Is a person's token verified in the application's process or by the platform? → A: By the
+  platform, through the SDK's authenticated access rule.
+- Q: Is formatting a gate on an attempt? → A: No. Linting is; formatting is not checked.
+- Q: What does a Rust-writing core do with a TypeScript application? → A: Nothing. No instance
+  runs one; TypeScript is removed outright.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A first application, written in Rust (Priority: P1)
@@ -134,7 +144,6 @@ in the Builder's instructions, which are compiled and tested.
   only from the workflow's result.
 - A panic in a handler fails that request and not the process. The agent still cannot see the
   application's log.
-- An instance whose application was written in TypeScript meets a core that writes Rust.
 - The platform's Rust template names a formatter check in its workflow. An agent that cannot run
   the formatter would fail it on whitespace.
 
@@ -158,10 +167,10 @@ in the Builder's instructions, which are compiled and tested.
   the forge's function.
 - **FR-005**: The access check MUST keep today's decisions: a person holding the application-user
   role, a stand-in user on the proving copy only, the core reading, a probe answered as a caller
-  with no credentials, and a local stand-in in local mode only.
-  [NEEDS CLARIFICATION: whether the person's token is still verified inside the application's
-  process, or by the platform through the SDK's authenticated access rule, which now exists and
-  would remove the application's need for cryptography crates]
+  with no credentials, and a local stand-in in local mode only. A person's token MUST be verified
+  by the platform, through the SDK's authenticated access rule, and not inside the application's
+  process; the fixed parts decide from the verified identity and its roles. The plan MUST show how
+  the stand-in, the probe and the core's own calls are admitted beside that rule.
 
 **What the agent may write**
 
@@ -174,9 +183,8 @@ in the Builder's instructions, which are compiled and tested.
 
 - **FR-008**: The repository's workflow MUST compile, lint and test every commit, then build and
   push its image tagged with the commit, with no credential but the job's own.
-- **FR-009**: The workflow MUST NOT fail a commit on formatting alone.
-  [NEEDS CLARIFICATION: whether formatting is dropped as a gate, or the workflow formats the
-  agent's files itself before linting]
+- **FR-009**: The workflow MUST NOT check formatting: the agent cannot run a formatter. Linting
+  stays a gate.
 - **FR-010**: When a run fails, the agent MUST be told the compiler's or the test's own account of
   the failure, with file and line, within the size the agent's tool result allows, and with
   credentials scrubbed as today.
@@ -199,9 +207,9 @@ in the Builder's instructions, which are compiled and tested.
 
 **Existing instances and the documentation**
 
-- **FR-016**: A core MUST write one language. An instance whose application is TypeScript is not
-  migrated. [NEEDS CLARIFICATION: whether a core that meets a TypeScript application refuses
-  changes and says why, or TypeScript stays selectable by configuration for a time]
+- **FR-016**: A core MUST write one language, Rust. The TypeScript template, its fixed parts, its
+  guidance and its tools are removed, not kept beside the Rust ones. No instance has a TypeScript
+  application to carry forward, so nothing is migrated and nothing detects one.
 - **FR-017**: Every page, skill and the README MUST describe a Rust application, and the
   limitations page MUST state what changed: the numbers measured again, and what a Rust
   application cannot do.
