@@ -222,7 +222,11 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
     val p      = reader()
     val after  = query.optional[Int]("after").getOrElse(0)
     val change = es(id)
-    if change.call(ChangeEntity.since).invoke(StepsAfter(after)).id.isEmpty then throw HttpProblem.notFound("no such change")
+    // Admitted within the verifier's allowance for clocks, but a stream may not outlive its token.
+    if p.expiresAt.exists(!_.isAfter(now)) then throw HttpProblem.unauthorized("the token has expired")
+    // A change just confirmed is in progress a moment before its record begins; the stream waits for it.
+    if change.call(ChangeEntity.since).invoke(StepsAfter(after)).id.isEmpty && !instance.changeInProgress.contains(id) then
+      throw HttpProblem.notFound("no such change")
     ChangeStream.of(n => change.call(ChangeEntity.since).invokeAsync(StepsAfter(n)), after, p.expiresAt, w.clock, w.pace.follow)
   }
 

@@ -57,16 +57,16 @@ object ChangeStream:
 
     def advance(c: ChangeRecord): Batch =
       // The first read starts from the stages reached since the follower's last step, or the latest.
-      if stagesSent < 0 then
+      if stagesSent < 0 && c.id.nonEmpty then
         stagesSent = c.stages.indexWhere(_.afterStep >= after) match
           case -1 => (c.stages.size - 1).max(0)
           case i  => i
       // A stage falls after the step it followed and before the next one.
-      val stages = c.stages.drop(stagesSent).filterNot(s => Stage.Ended(s.stage))
+      val stages = c.stages.drop(stagesSent.max(0)).filterNot(s => Stage.Ended(s.stage))
         .map(s => (s.afterStep, 1) -> SseEvent.json("stage", StageEvent(s.stage)))
       val steps    = c.steps.map(s => (s.n, 0) -> SseEvent.json("step", s))
       val happened = (stages ++ steps).sortBy(_._1).map(_._2) ++ c.outcome.map(o => SseEvent.json("outcome", OutcomeEvent(o, c.endedAt)))
-      stagesSent = c.stages.size
+      if c.id.nonEmpty then stagesSent = c.stages.size
       c.steps.lastOption.foreach(s => lastStep = s.n)
       val now    = System.nanoTime()
       val events = if happened.isEmpty && now - lastSent >= quiet.toNanos then Vector(SseEvent.heartbeat) else happened

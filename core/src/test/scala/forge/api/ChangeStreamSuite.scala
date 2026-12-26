@@ -142,6 +142,29 @@ class ChangeStreamSuite extends ChangeScripts:
     assertEquals(f.outcome, None)
   }
 
+  test("a token that has just expired opens no stream") {
+    val c = Recorded()
+    carol: Unit
+    val r = actorFor("carol", expiresIn = -5).get(s"/api/changes/${c.id}/steps")
+    assertEquals(r.statusCode(), 401)
+    assertEquals(json(r.body())("error").flatMap(_.asString), Some("the token has expired"))
+  }
+
+  test("a change confirmed whose record has not begun is waited for") {
+    val begun  = Wiring.Follow(tick = 20.millis, quiet = 60.millis)
+    val record = java.util.concurrent.atomic.AtomicReference(ChangeRecord())
+    val events = java.util.concurrent.ConcurrentLinkedQueue[ankka.http.SseEvent]()
+    given org.apache.pekko.actor.ActorSystem = org.apache.pekko.actor.ActorSystem("follow")
+    val done = ChangeStream.of(_ => scala.concurrent.Future.successful(record.get), 0, None, java.time.Clock.systemUTC(), begun)
+      .runForeach(e => events.add(e): Unit)
+    until("a sign that it is open")(events.size > 0)
+    record.set(ChangeRecord("c-1", stage = "done", stages = Vector(StageReached("preparing", Instant.now(), 0)),
+      outcome = Some(Outcome("done", "because", "finishing"))))
+    scala.concurrent.Await.ready(done, 5.seconds): Unit
+    assertEquals(events.toArray(Array.empty[ankka.http.SseEvent]).toVector.flatMap(_.name).dropWhile(_ == "heartbeat"), Vector("stage", "outcome"))
+    summon[org.apache.pekko.actor.ActorSystem].terminate(): Unit
+  }
+
   test("a stream opened with a session ends after its longest life") {
     val c = Recorded()
     val f = bySession(carol, c.id)
@@ -169,9 +192,9 @@ class ChangeStreamSuite extends ChangeScripts:
     val p = propose(carol, Samples.stock, "Run the stock room.")
     scriptBuilder(Map("src/lib.rs" -> "// one\n"))
     val id    = confirm(carol, p)
-    // The record is begun by the change's first step, a moment after it is confirmed.
-    eventually("the record")(Option.when(change(id).id.nonEmpty)(()))
+    // At once: the record is begun by the change's first step, and the stream waits for it.
     val first = byToken(id)
+    assertEquals(first.status, 200)
     until("some steps")(first.steps.size >= 2)
     first.close()
     val had    = first.steps
