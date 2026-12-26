@@ -52,7 +52,9 @@ the session, as `Sessions.builder` does today, CSRF value included. Refusals:
 
 | Case | Status | Words |
 |---|---|---|
-| Token malformed, expired, wrong issuer or audience, bad signature | 401 | `the token was refused` |
+| Token expired | 401 | `the token has expired` |
+| The core's client not in the token's audience | 401 | `the token is not for this instance` |
+| Token malformed, wrong issuer, bad signature | 401 | `the token was refused` |
 | Identity provider's keys unreachable | 401 | `the token could not be checked` |
 | Token names no actor | 403 | `the token names no actor` |
 | Actor not listed | 403 | `this instance does not admit the actor <azp>` |
@@ -186,6 +188,9 @@ is unchanged: `FORGE_ACTORS` is unset by default.
 - `Startup` begins again a change that was confirmed and not started, from the proposal: it passes
   the proposal's `acting` on.
 - `GET /api/proposals/{id}` did not answer `decidedBy`, which the contract names; it does now.
+- 2026-12-26, from the review: one answer for every token that cannot be verified did not say why
+  (FR-008). Asked, the person chose to say which for an expired token and a wrong audience, once the
+  signature is good; R3 and contracts/core-api.md say so.
 
 ## Design finished
 

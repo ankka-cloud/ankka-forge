@@ -31,7 +31,9 @@ opens is the person's: their conversations, and no other builder's.
 
 | Case | Answer |
 |---|---|
-| Malformed, expired, from another issuer, for another audience, or a scheme other than `Bearer` | `401`, `the token was refused` |
+| Expired | `401`, `the token has expired` |
+| The core's client is not in `aud` | `401`, `the token is not for this instance` |
+| Malformed, from another issuer, wrongly signed, or a scheme other than `Bearer` | `401`, `the token was refused` |
 | The identity provider's keys cannot be fetched | `401`, `the token could not be checked` |
 | No `azp` | `403`, `the token names no actor` |
 | `azp` is not in `FORGE_ACTORS` | `403`, `this instance does not admit the actor <azp>` |
@@ -190,7 +192,8 @@ data:{"outcome":{"result":"done","reason":"…","stageReached":"finishing","last
 | `outcome` | When the change has ended. It is the last event |
 | `heartbeat` | After 15 seconds with nothing else sent |
 
-The `event` and `data` lines of one event may come in either order. The stream ends after the outcome,
+A change just confirmed can be followed at once; `GET /api/changes/{id}` may answer `404` for the moment
+before its record begins. The `event` and `data` lines of one event may come in either order. The stream ends after the outcome,
 when the token that opened it expires, or after an hour on a session. A reader whose stream ended with no
 outcome opens another with `after` set to the last step it has: no step is missed or repeated, and the
 latest stage may be.

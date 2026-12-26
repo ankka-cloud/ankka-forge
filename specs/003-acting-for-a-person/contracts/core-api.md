@@ -20,7 +20,9 @@ issuer, the core's client id (`FORGE_OIDC_CLIENT`, default `ankka-forge`) in `au
 
 | Case | Answer |
 |---|---|
-| Malformed, expired, wrong issuer, wrong audience, bad signature, or a scheme other than `Bearer` | `401 { "status": 401, "error": "the token was refused" }` |
+| Expired | `401 { "status": 401, "error": "the token has expired" }` |
+| The core's client is not in `aud` | `401`, `the token is not for this instance` |
+| Malformed, wrong issuer, bad signature, or a scheme other than `Bearer` | `401`, `the token was refused` |
 | The identity provider's keys cannot be fetched | `401`, `the token could not be checked` |
 | No `azp` | `403`, `the token names no actor` |
 | `azp` not listed | `403`, `this instance does not admit the actor <azp>` |
@@ -85,7 +87,9 @@ whoever asks and whatever reference is or is not given: the first record stands.
 `GET /api/changes/{id}/steps?after=<n>`
 
 Needs what `GET /api/changes/{id}` needs; refused the same ways, and `404` when there is no such
-change, as JSON, before any event. Otherwise `200`, `text/event-stream`. `after` is the number of
+change, as JSON, before any event. A change just confirmed can be followed at once: the stream says
+nothing but heartbeats until its record begins, while `GET /api/changes/{id}` may answer `404` for that
+moment, as it always has. Otherwise `200`, `text/event-stream`. `after` is the number of
 the last step the follower has; `0`, or absent, is all of them.
 
 Each event is named, and its `data` is one JSON object on one line. As in any event stream, an
