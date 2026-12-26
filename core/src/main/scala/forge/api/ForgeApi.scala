@@ -4,7 +4,7 @@ import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import ankka.core.{Codecs, CommandError, EntityId, ErrorCode}
 import ankka.http.{Acl, EndpointClients, HttpEndpoint, HttpProblem, Respond}
 import forge.{Ids, Wiring}
-import forge.access.Sessions
+import forge.access.{Callers, Sessions}
 import forge.application.*
 import forge.domain.{Limits, Purpose}
 
@@ -38,9 +38,10 @@ object ApiWire:
   given changeList: JsonValueCodec[Vector[ChangeSummary]] = Wire.make
 
 /**
- * The routes the page calls (contracts/core-api.md). Every one needs a signed-in person with the
- * builder role, checked in the handler; every `POST` needs the session's CSRF value. Confirming a
- * proposal is the only route that causes anything outside the core to change (FR-014).
+ * The routes the page and an actor call (contracts/core-api.md). Every one needs a builder, by
+ * session or by a listed actor's token, decided in the handler (`Callers`); a `POST` on a session
+ * needs its CSRF value. Confirming a proposal is the only route that causes anything outside the
+ * core to change (FR-014).
  */
 final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
   import ApiWire.given
@@ -49,9 +50,9 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
 
   private def w        = Wiring.current
   private def client   = clients.componentClient
-  private def sessions = new Sessions(client, w.oidc, w.config, w.clock)
-  private def reader() = sessions.builder(request)
-  private def writer() = sessions.builder(request, changing = true)
+  private def callers  = Callers(new Sessions(client, w.oidc, w.config, w.clock), w.oidc, w.config)
+  private def reader() = callers.builder(request)
+  private def writer() = callers.builder(request, changing = true)
   private def now      = w.clock.instant()
 
   private def instance = client.forEventSourcedEntity(InstanceEntity.Id).call(InstanceEntity.get).invoke()
