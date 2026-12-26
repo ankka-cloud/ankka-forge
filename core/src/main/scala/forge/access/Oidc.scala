@@ -5,8 +5,8 @@ import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.jwk.JWKSet
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet
 import com.nimbusds.jose.proc.{JWSVerificationKeySelector, SecurityContext}
-import com.nimbusds.jwt.JWTClaimsSet
-import com.nimbusds.jwt.proc.{DefaultJWTClaimsVerifier, DefaultJWTProcessor}
+import com.nimbusds.jwt.{JWTClaimsSet, JWTParser}
+import com.nimbusds.jwt.proc.{BadJWTException, DefaultJWTClaimsVerifier, DefaultJWTProcessor, ExpiredJWTException}
 import ankka.core.Codecs
 import forge.OidcConfig
 
@@ -100,13 +100,17 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
 
   /**
    * A person's access token, checked: signature, issuer, audience (this client), expiry. A refusal
-   * does not repeat the library's words, which can quote what the token claims.
+   * is in fixed words, never the library's, which can quote what the token claims. It says which
+   * claim was wrong only when the signature was good, which is what the library checks first.
    */
   def verifyAccessToken(token: String): Identity =
     try Oidc.identity(processor(config.clientId).process(token, null))
     catch
       case failure: OidcFailure => throw failure
-      case _: Exception         => throw OidcFailure("the token was refused")
+      case _: ExpiredJWTException => throw OidcFailure("the token has expired")
+      case _: BadJWTException if !JWTParser.parse(token).getJWTClaimsSet.getAudience.contains(config.clientId) =>
+        throw OidcFailure("the token is not for this instance")
+      case _: Exception => throw OidcFailure("the token was refused")
 
   private def verifyIdToken(token: String, nonce: String): Unit =
     val claims =

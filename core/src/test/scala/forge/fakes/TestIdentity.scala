@@ -56,14 +56,14 @@ final class TestIdentity:
     jwt.serialize()
 
   /** Tokens the core cannot verify, by what is wrong with each (features/core/access.feature). */
-  def faulty(subject: String, azp: String): Vector[(String, String)] =
+  def faulty(subject: String, azp: String): Map[String, String] =
     val other = TestIdentity()
     val foreign =
       try
         other.roles(subject) = roles.getOrElse(subject, Set.empty)
         other.token(subject, azp = Some(azp))
       finally other.stop()
-    Vector(
+    Map(
       "has expired"                      -> token(subject, expiresIn = -120, azp = Some(azp)),
       "is malformed"                     -> "not.a.token",
       "another identity provider issued" -> foreign,

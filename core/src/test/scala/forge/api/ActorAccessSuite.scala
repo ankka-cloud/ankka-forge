@@ -43,14 +43,19 @@ class ActorAccessSuite extends ChangeScripts:
     refused(smith, smith.post("/api/conversations"), 403, "you do not have the builder role")
   }
 
-  test("a token that cannot be verified is refused") {
-    carol: Unit
-    for (fault, token) <- identity.faulty("carol", "smith") do
-      val smith = Actor(token)
-      clue(fault)
-      refused(smith, smith.get("/api/instance"), 401, "the token was refused")
+  for (fault, words) <- Seq(
+      "has expired"                      -> "the token has expired",
+      "is malformed"                     -> "the token was refused",
+      "another identity provider issued" -> "the token was refused",
+      "was issued for another instance"  -> "the token is not for this instance"
+    )
+  do
+    test(s"a token that cannot be verified is refused: $fault") {
+      carol: Unit
+      val smith = Actor(identity.faulty("carol", "smith")(fault))
+      refused(smith, smith.get("/api/instance"), 401, words)
       assertEquals(Browser().get("/api/instance").statusCode(), 401)
-  }
+    }
 
   test("a token naming an actor the instance does not list is refused") {
     carol: Unit

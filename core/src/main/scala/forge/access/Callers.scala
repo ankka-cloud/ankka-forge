@@ -45,7 +45,9 @@ final class Callers(sessions: Sessions, oidc: Oidc, config: Config):
     catch case NonFatal(_) => throw HttpProblem.unauthorized("the token could not be checked")
     val identity =
       try oidc.verifyAccessToken(token)
-      catch case NonFatal(_) => refused()
+      catch
+        case f: OidcFailure => throw HttpProblem.unauthorized(f.message)
+        case NonFatal(_)    => refused()
     val actor = identity.actor.getOrElse(throw HttpProblem.forbidden("the token names no actor"))
     if !config.actors.contains(actor) then
       throw HttpProblem.forbidden(s"this instance does not admit the actor ${actor.take(64)}")
