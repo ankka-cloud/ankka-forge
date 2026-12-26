@@ -70,6 +70,9 @@ else `{ "actor": "…", "reference": "…" | null }`.
 }
 ```
 
+The change also gains `stages`: every stage reached, as `{ "stage", "at", "afterStep" }`, `afterStep`
+being the number of the last step before it.
+
 **Proposal** (`GET /api/proposals/{id}`): `decidedBy`, and `acting` for the decision that stands.
 
 **Turn** (`GET /api/turns/{id}`, and in a conversation): `askedByName`, and `acting`.
@@ -101,7 +104,7 @@ data:"{\"outcome\":{\"result\":\"done\",\"reason\":\"…\",\"stageReached\":\"fi
 
 | Object | Sent |
 |---|---|
-| `{ "stage": "<stage>" }` | First, unless the change has ended; then whenever the stage is new |
+| `{ "stage": "<stage>" }` | Every stage reached, in order with the steps. A stream opened with `after` starts from the stages reached at or after that step, or the latest when there is none, so a stage may repeat across two streams; a step never does. `done`, `failed` and `cancelled` are not sent as stages: the outcome says them |
 | `{ "step": Step }` | Each step above `after` once, in order of `n`, within 2 seconds of being recorded |
 | `{ "outcome": Outcome, "endedAt": "…" }` | Once the change has ended; the last event |
 | `heartbeat` | After 15 seconds with nothing else sent |

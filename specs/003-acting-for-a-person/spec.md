@@ -174,7 +174,7 @@ record once it has ended: every step once, in order, then the outcome, then the 
   begins.
 - **FR-011**: A change confirmed at the page MUST record no actor and no reference.
 - **FR-012**: A reference is text the actor gives with an act, naming the words the person made
-  it with. The core MUST keep it as given, show it as plain text, and refuse one longer than
+  it with. The core MUST keep it as given, apart from the space around it, show it as plain text, and refuse one longer than
   500 characters.
 - **FR-013**: The core MUST refuse a reference on a call that has no actor.
 - **FR-014**: The actor and the reference MUST be shown wherever who confirmed a change is shown:
@@ -190,8 +190,8 @@ record once it has ended: every step once, in order, then the outcome, then the 
 
 - **FR-017**: The core MUST offer a change's steps as a stream: one call that stays open and
   delivers each step once, in the order recorded, as it is recorded.
-- **FR-018**: The stream MUST also deliver each change of the change's stage and, when the change
-  ends, its outcome; it then ends.
+- **FR-018**: The stream MUST also deliver every stage the change reaches, however briefly it is in
+  it, in order with the steps, and, when the change ends, its outcome; it then ends.
 - **FR-019**: A follower MUST be able to name the last step it has and receive only later ones, so
   that following again after a dropped connection neither misses nor repeats a step.
 - **FR-020**: Following a change that has already ended MUST deliver its steps, its outcome, and
@@ -254,6 +254,8 @@ record once it has ended: every step once, in order, then the outcome, then the 
   without one is refused. With any other act it may give one.
 - Q: Do the proposed glossary terms stand (token, actor, reference, stream, follower)? → A: All
   five, as written, with their refused synonyms.
+- Q: May a follower miss a stage the change was in only briefly? → A: No. The change's record keeps
+  every stage reached, and the stream delivers each.
 
 ## Assumptions
 

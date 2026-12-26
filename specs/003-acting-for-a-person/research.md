@@ -112,9 +112,12 @@ change needs. The handler decides the caller, reads the change once (404 when th
 reads `after`, and returns a Pekko `Source[SseEvent, ?]` built by `ChangeStream`:
 
 - every 500 ms, ask `ChangeEntity.since(last)`;
-- on the first read send the stage, unless the change has ended; after that send the stage when
-  it differs from the last sent;
-- send each step above `last`, in order, and advance `last`;
+- send each stage reached that has not been sent and each step above `last`, merged in the order
+  they happened, and advance `last`. The change's record keeps the stages (`stages`, data-model.md),
+  each with the number of the last step before it, so none is skipped however short;
+- on the first read the stages sent are those reached at or after step `after`; when there is none,
+  the latest one;
+- `done`, `failed` and `cancelled` are never sent as stages: the outcome carries them;
 - when the change has ended, send the outcome and complete;
 - when 15 seconds pass with nothing sent, send `SseEvent.heartbeat`;
 - complete at the token's `exp` for a caller with a token, and after 60 minutes for a session;
@@ -130,6 +133,10 @@ ankka), which fixes the framing. Reading every 500 ms meets SC-003 with room, co
 query per follower per tick on an instance with a handful of followers, and needs no new
 component. Resuming by `after`, as the polling route does, gives FR-019 without event ids, which
 the SDK does not expose. An hour is longer than a change's limit of 45 minutes.
+
+The stages are added to `ChangeRecord` from `Began` and `StageEntered`, which are already stored: no
+event changes. Comparing the current stage between reads instead was rejected by the person
+(2026-12-26): a stage shorter than a tick would be skipped, against FR-018.
 
 **Alternatives considered**: a view of steps with a watched query: a new component and a second
 copy of every step, for one entity's stream. A WebSocket: two-way, which nothing needs. Pushing
@@ -175,4 +182,6 @@ is unchanged: `FORGE_ACTORS` is unset by default.
 
 ## Design finished
 
-2026-12-26: analyze reported nothing above LOW.
+2026-12-26: analyze reported nothing above LOW, in its third round. This section was first written
+after the first round's remediations, before a second report had been produced; the second round,
+run at the start of the build, found one high and two medium findings, settled above.

@@ -28,7 +28,8 @@ decodes with none (research.md R4).
 | Asking a question | `TurnEvent.Asked(Ask(…, acting))` | `Turn.acting`, beside `askedByName` |
 
 Commands that carry it: `Confirm`, `Discard`, `BeginRecord`, `StartChange` (the change
-workflow's input, which begins the record), `CancelRequest`, `Ask`.
+workflow's input), `CancelRequest`, `Ask`. The change workflow's own stored state carries it too,
+between `StartChange` and `BeginRecord`; a workflow started before this feature has none.
 
 **Rules**
 
@@ -39,6 +40,17 @@ workflow's input, which begins the record), `CancelRequest`, `Ask`.
 - Confirming with `acting` present needs `acting.reference` present (FR-010). The handler refuses
   before any entity is called.
 - `ChangeSummary`, the list's row, gains `acting`.
+
+## StageReached (stored in `ChangeRecord.stages`)
+
+| Field | Type | Rule |
+|---|---|---|
+| `stage` | text | A stage that is not an end |
+| `at` | instant | When it was reached |
+| `afterStep` | number | The last step recorded before it; 0 when none |
+
+Built when `Began` (as `preparing`) and `StageEntered` are applied. No event changes. A record
+restored from a snapshot taken before this feature lists only the stages reached since.
 
 ## Caller (not stored)
 
@@ -65,7 +77,7 @@ What a follower receives, in order, each derived from `ChangeRecord` (contracts/
 
 | Event | When | Carries |
 |---|---|---|
-| stage | first, unless the change has ended; then on each new stage | the stage |
+| stage | every one reached, in order with the steps; never `done`, `failed` or `cancelled` | the stage |
 | step | once each, in the order of `n`, above the follower's `after` | the `Step` |
 | outcome | once, when the change has ended; the stream then ends | the `Outcome` and `endedAt` |
 | heartbeat | after 15 seconds with nothing sent | nothing |
