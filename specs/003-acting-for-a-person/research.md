@@ -45,9 +45,10 @@ the identity provider, where the installer of an instance may not be able to see
 ## R3. One decision per call, in the handler
 
 **Decision**: `forge.access.Callers` decides who is calling, returning a `Caller` (data-model.md).
-If the request has an `Authorization` header whose scheme is `Bearer` (case-insensitive), the
-token decides and the session cookie is not read. Otherwise the session decides, as
-`Sessions.builder` does today, CSRF value included. Refusals:
+If the request has an `Authorization` header, the call is decided as a token and the session
+cookie is not read: the scheme must be `Bearer` (case-insensitive), and any other scheme is
+refused as a token that cannot be verified. A request with no `Authorization` header is decided by
+the session, as `Sessions.builder` does today, CSRF value included. Refusals:
 
 | Case | Status | Words |
 |---|---|---|

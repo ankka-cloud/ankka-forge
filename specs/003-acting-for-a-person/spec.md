@@ -124,6 +124,8 @@ record once it has ended: every step once, in order, then the outcome, then the 
 - A call carries both a session and a token: the token decides, and the session is not read. A
   token that is refused is not rescued by a session beside it.
 - A token expires while a stream is open: the stream ends, and following again needs a fresh token.
+- A stream opened with a session is held for at most an hour, longer than any change may run; it
+  then ends, and following again from the last step misses nothing.
 - A token's person loses the builder role: honoured no longer than the token's own life, as a
   session's is today.
 - Two followers of one change, or a follower and the page: each receives every step; neither
@@ -181,8 +183,8 @@ record once it has ended: every step once, in order, then the outcome, then the 
   with the same change and leaves its record as it was.
 - **FR-016**: Every act that records a person MUST record the actor when it is made through one,
   under the rules of FR-012 and FR-013: confirming a proposal, which needs a reference (FR-010),
-  and discarding a proposal, cancelling a change and asking a question, which MAY carry one. Each is shown with the actor and the
-  reference wherever the person is shown for it.
+  and discarding a proposal, cancelling a change and asking a question, which MAY carry one. Each
+  is shown with the actor and the reference wherever the person is shown for it.
 
 **The stream**
 
@@ -196,7 +198,8 @@ record once it has ended: every step once, in order, then the outcome, then the 
   end.
 - **FR-021**: Following MUST need what reading the change needs: a builder, by session or by token.
   A change that does not exist is refused as reading it is.
-- **FR-022**: A stream MUST end no later than the token that opened it expires.
+- **FR-022**: A stream MUST end no later than the token that opened it expires, and a stream
+  opened with a session no later than an hour after it was opened.
 - **FR-023**: Reading a change by asking again MUST go on working unchanged, and the page MAY go on
   using it.
 - **FR-024**: A stream that has sent nothing for 15 seconds MUST show it is still open, so that a

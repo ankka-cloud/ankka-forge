@@ -10,8 +10,8 @@ page is what an actor is written against.
 |---|---|
 | `/api/*` | A session whose roles include the builder role, **or** a bearer token of a builder, issued to a listed actor |
 
-A call with `Authorization: Bearer <token>` is decided by the token alone; a session cookie on
-the same call is not read. Any other call is decided by the session, as before.
+A call with an `Authorization` header is decided by the token alone; a session cookie on the
+same call is not read. A call with no `Authorization` header is decided by the session, as before.
 
 **The token** is an access token of the instance's identity provider: RS256, the instance's
 issuer, the core's client id (`FORGE_OIDC_CLIENT`, default `ankka-forge`) in `aud`, unexpired,
@@ -74,7 +74,8 @@ else `{ "actor": "…", "reference": "…" | null }`.
 
 **Turn** (`GET /api/turns/{id}`, and in a conversation): `askedByName`, and `acting`.
 
-Confirming a confirmed proposal again answers `201` with the same change and writes nothing.
+Confirming a confirmed proposal again answers `201` with the same change and writes nothing,
+whoever asks and whatever reference is or is not given: the first record stands.
 
 ## The stream
 

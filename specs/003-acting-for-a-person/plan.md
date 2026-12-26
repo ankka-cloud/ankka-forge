@@ -107,7 +107,7 @@ core/src/main/scala/forge/
 │   ├── ChangeEntity.scala            # Began, CancelRequested, ChangeRecord, CancelRequest
 │   ├── ProposalEntity.scala          # Confirmed, Discarded, ProposalState
 │   ├── ConversationEntity.scala      # Ask, Turn
-│   └── InstanceEntity.scala          # untouched unless BeginChange carries the name only
+│   └── InstanceEntity.scala          # untouched: it records the confirming person's name, as today
 └── resources/page/app.js             # shows the actor and the reference
 
 core/src/test/scala/forge/
