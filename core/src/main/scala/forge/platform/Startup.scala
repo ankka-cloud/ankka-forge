@@ -4,7 +4,7 @@ import ankka.core.EntityId
 import ankka.sdk.ComponentClient
 import forge.Wiring
 import forge.api.ForgeApi
-import forge.application.{ChangeFlow, ChangeWorkflow, Heartbeat, InstanceEntity, ProposalEntity}
+import forge.application.{ChangeFlow, ChangeWorkflow, Confirm, Heartbeat, InstanceEntity, ProposalEntity, ProposalState}
 import org.slf4j.LoggerFactory
 
 /**
@@ -43,7 +43,12 @@ object Startup:
       do
         val flow = client.forWorkflow(EntityId(changeId)).call(ChangeWorkflow.flow).invoke()
         if flow.status == ChangeFlow.NotStarted then
-          val p = client.forEventSourcedEntity(EntityId(proposalId)).call(ProposalEntity.get).invoke()
+          val proposal = client.forEventSourcedEntity(EntityId(proposalId))
+          // The core may have stopped after the change began and before the proposal was confirmed:
+          // the instance kept who confirmed, so the proposal and the change's record still say.
+          for by <- instance.changeConfirmed if proposal.call(ProposalEntity.get).invoke().status == ProposalState.Open do
+            proposal.call(ProposalEntity.confirm).invoke(Confirm(changeId, by.by, by.at, by.acting)): Unit
+          val p = proposal.call(ProposalEntity.get).invoke()
           p.proposal.foreach(prop => ForgeApi.startChange(client, changeId, prop, p.decidedBy.getOrElse(""), p.acting))
         else if flow.status == ChangeFlow.Running then Heartbeat.arm(Heartbeat.Change, changeId)
     }

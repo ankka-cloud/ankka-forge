@@ -17,6 +17,7 @@ final case class InstanceState(
     previous: Option[Version] = None,
     changeInProgress: Option[String] = None,
     changeProposal: Option[String] = None,
+    changeConfirmed: Option[Confirmation] = None,
     lastEnded: Option[String] = None,
     repository: Option[RepositoryInfo] = None,
     address: Option[String] = None,
@@ -26,6 +27,9 @@ final case class InstanceState(
 ):
   def revision: Int = purpose.map(_.revision).getOrElse(0)
 
+/** Who confirmed the change in progress, kept so a core stopped mid-confirmation can finish it. */
+final case class Confirmation(by: String, at: Instant, acting: Option[Acting] = None)
+
 object InstanceState:
   val NoApplication = "none"
   val Changing      = "changing"
@@ -33,7 +37,7 @@ object InstanceState:
   val Failed        = "failed"
 
 enum InstanceEvent:
-  case ChangeBegun(changeId: String, proposalId: String, by: String, at: Instant)
+  case ChangeBegun(changeId: String, proposalId: String, by: String, at: Instant, acting: Option[Acting] = None)
   case RepositoryRecorded(repository: RepositoryInfo, at: Instant)
   case AddressRecorded(address: String, at: Instant)
   case ChangeCompleted(changeId: String, purpose: Purpose, version: Version, run: String, epoch: Int, at: Instant)
@@ -41,7 +45,7 @@ enum InstanceEvent:
 
 import InstanceEvent.*
 
-final case class BeginChange(changeId: String, proposalId: String, basedOnRevision: Int, by: String, at: Instant)
+final case class BeginChange(changeId: String, proposalId: String, basedOnRevision: Int, by: String, at: Instant, acting: Option[Acting] = None)
 final case class CompleteChange(changeId: String, purpose: Purpose, version: Version, run: String, epoch: Int, at: Instant)
 final case class AbandonChange(changeId: String, running: Option[Version], at: Instant)
 final case class RecordRepository(repository: RepositoryInfo, at: Instant)
@@ -58,10 +62,11 @@ final class InstanceEntity extends EventSourcedEntity[InstanceState, InstanceEve
   def applyEvent(event: InstanceEvent): InstanceState =
     val s = currentState
     event match
-      case ChangeBegun(changeId, proposalId, _, _) =>
+      case ChangeBegun(changeId, proposalId, by, at, acting) =>
         s.copy(
           changeInProgress = Some(changeId),
           changeProposal = Some(proposalId),
+          changeConfirmed = Some(Confirmation(by, at, acting)),
           application = if s.running.isDefined then s.application else InstanceState.Changing,
           changes = (changeId +: s.changes).take(InstanceEntity.ChangesKept)
         )
@@ -75,6 +80,7 @@ final class InstanceEntity extends EventSourcedEntity[InstanceState, InstanceEve
           running = Some(version.copy(runningFrom = Some(at))),
           changeInProgress = None,
           changeProposal = None,
+          changeConfirmed = None,
           lastEnded = Some(changeId),
           lastProvenRun = Some(run),
           lastProvenEpoch = Some(epoch)
@@ -83,6 +89,7 @@ final class InstanceEntity extends EventSourcedEntity[InstanceState, InstanceEve
         s.copy(
           changeInProgress = None,
           changeProposal = None,
+          changeConfirmed = None,
           lastEnded = Some(changeId),
           running = running.orElse(s.running),
           application =
@@ -100,7 +107,7 @@ final class InstanceEntity extends EventSourcedEntity[InstanceState, InstanceEve
         s"the proposal was made from revision ${c.basedOnRevision} and the purpose is now at revision ${s.revision}",
         ErrorCode.Conflict
       )
-    else effects.persist(ChangeBegun(c.changeId, c.proposalId, c.by, c.at)).thenReply(_ => Done)
+    else effects.persist(ChangeBegun(c.changeId, c.proposalId, c.by, c.at, c.acting)).thenReply(_ => Done)
 
   def recordRepository(r: RecordRepository): Effect[Done] =
     if currentState.repository.contains(r.repository) then effects.reply(Done)

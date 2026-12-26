@@ -182,7 +182,7 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
       val changeId = s"c-${Ids.short()}"
       try
         client.forEventSourcedEntity(InstanceEntity.Id).call(InstanceEntity.beginChange)
-          .invoke(BeginChange(changeId, id, prop.basedOnRevision, p.name, now)): Unit
+          .invoke(BeginChange(changeId, id, prop.basedOnRevision, p.name, now, through)): Unit
       catch case e: CommandError if e.code == ErrorCode.Conflict => throw HttpProblem.conflict(e.getMessage)
       es(id).call(ProposalEntity.confirm).invoke(Confirm(changeId, p.name, now, through)): Unit
       ForgeApi.startChange(client, changeId, prop, p.name, through)
