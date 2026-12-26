@@ -217,6 +217,15 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
     c
   }
 
+  /** The change's stages, steps and outcome as they are recorded (contracts/core-api.md, "The stream"). */
+  sseEvents("/changes/{id}/steps") { (id: String) =>
+    val p      = reader()
+    val after  = query.optional[Int]("after").getOrElse(0)
+    val change = es(id)
+    if change.call(ChangeEntity.since).invoke(StepsAfter(after)).id.isEmpty then throw HttpProblem.notFound("no such change")
+    ChangeStream.of(n => change.call(ChangeEntity.since).invokeAsync(StepsAfter(n)), after, p.expiresAt, w.clock, w.pace.follow)
+  }
+
   postBody("/changes/{id}/cancel") { (id: String, words: Words) =>
     val p       = writer()
     val through = acting(p, words.reference)

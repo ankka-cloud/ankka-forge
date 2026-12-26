@@ -136,6 +136,44 @@ trait ForgeFixture extends munit.FunSuite:
     def get(path: String): HttpResponse[String]                     = send("GET", path)
     def post(path: String, body: String = ""): HttpResponse[String] = send("POST", path, Option(body).filter(_.nonEmpty))
 
+  /**
+   * A stream being read: every event so far, as its name and its JSON, and whether it has ended.
+   * `close` drops the connection, as a network would.
+   */
+  final class Follower(response: HttpResponse[java.io.InputStream]):
+    private val received       = java.util.concurrent.CopyOnWriteArrayList[(String, ankka.agent.Json)]()
+    @volatile var ended        = false
+    val status: Int            = response.statusCode()
+    private val reading = Thread.ofVirtual().start { () =>
+      val lines = java.io.BufferedReader(java.io.InputStreamReader(response.body(), "UTF-8"))
+      var name  = ""
+      var data  = Option.empty[String]
+      try
+        Iterator.continually(lines.readLine()).takeWhile(_ != null).foreach { line =>
+          if line.startsWith("event:") then name = line.drop(6).trim
+          else if line.startsWith("data:") then data = Some(line.drop(5))
+          else if line.isEmpty then // the event is whole; its fields come in either order
+            data.foreach(d => received.add(name -> ankka.agent.Json.parse(d).toOption.get))
+            name = ""
+            data = None
+        }
+        ended = true
+      catch case _: java.io.IOException => ()
+    }
+    def events: Vector[(String, ankka.agent.Json)] = received.toArray(Array.empty[(String, ankka.agent.Json)]).toVector
+    def named(name: String): Vector[ankka.agent.Json] = events.collect { case (`name`, j) => j }
+    def steps: Vector[Int]     = named("step").flatMap(_("n")).flatMap(_.asDouble).map(_.toInt)
+    def stages: Vector[String] = named("stage").flatMap(_("stage")).flatMap(_.asString)
+    def outcome: Option[String] = named("outcome").headOption.flatMap(_("outcome")).flatMap(_("result")).flatMap(_.asString)
+    def close(): Unit =
+      response.body().close()
+      reading.join(5000): Unit
+
+  /** Follows `changeId` with whatever credentials `request` puts on the call. */
+  def follow(changeId: String, after: Option[Int] = None)(credentials: HttpRequest.Builder => HttpRequest.Builder): Follower =
+    val uri = URI.create(s"$baseUrl/api/changes/$changeId/steps${after.fold("")(n => s"?after=$n")}")
+    Follower(http.send(credentials(HttpRequest.newBuilder(uri)).GET().build(), HttpResponse.BodyHandlers.ofInputStream()))
+
   /** An actor carrying a token of `subject` that names `azp`. */
   def actorFor(subject: String, azp: String = "smith", expiresIn: Long = 300): Actor =
     Actor(identity.token(subject, expiresIn = expiresIn, azp = Some(azp)))

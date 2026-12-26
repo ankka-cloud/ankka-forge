@@ -27,9 +27,13 @@ final case class ChangeRecord(
     branch: String = "",
     commits: Vector[String] = Vector.empty,
     stepKeys: Vector[String] = Vector.empty,
-    acting: Option[Acting] = None
+    acting: Option[Acting] = None,
+    stages: Vector[StageReached] = Vector.empty
 ):
   def ended: Boolean = outcome.isDefined
+
+/** A stage the change reached, and the last step recorded before it: where it falls among the steps. */
+final case class StageReached(stage: String, at: Instant, afterStep: Int)
 
 final case class CancelRequest(by: String, at: Instant, acting: Option[Acting] = None)
 
@@ -68,8 +72,10 @@ final class ChangeEntity extends EventSourcedEntity[ChangeRecord, ChangeEvent]:
     event match
       case Began(id, proposalId, request, by, branch, limits, at, acting) =>
         s.copy(id = id, proposalId = proposalId, request = request, confirmedBy = by, confirmedAt = Some(at),
-          startedAt = Some(at), branch = branch, limits = Some(limits), acting = acting)
-      case StageEntered(stage, _)  => s.copy(stage = stage)
+          startedAt = Some(at), branch = branch, limits = Some(limits), acting = acting,
+          stages = Vector(StageReached(Stage.Preparing, at, 0)))
+      case StageEntered(stage, at) =>
+        s.copy(stage = stage, stages = s.stages :+ StageReached(stage, at, s.steps.lastOption.map(_.n).getOrElse(0)))
       case StepAdded(step, key)    => s.copy(steps = s.steps :+ step, stepKeys = s.stepKeys ++ key)
       case AttemptCounted(n)       => s.copy(attempts = n)
       case UsageRecorded(u)        => s.copy(usage = u)

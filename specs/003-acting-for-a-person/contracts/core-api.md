@@ -88,30 +88,33 @@ Needs what `GET /api/changes/{id}` needs; refused the same ways, and `404` when 
 change, as JSON, before any event. Otherwise `200`, `text/event-stream`. `after` is the number of
 the last step the follower has; `0`, or absent, is all of them.
 
-Each event's `data` is a JSON string whose text is one JSON object, as every ankka stream frames
-it: decode `data` as JSON to get the text, then the text as JSON.
+Each event is named, and its `data` is one JSON object on one line. As in any event stream, an
+event ends at the blank line, and its `event` and `data` lines may come in either order.
 
 ```text
-data:"{\"stage\":\"proving\"}"
+event:stage
+data:{"stage":"proving"}
 
-data:"{\"step\":{\"n\":14,\"at\":\"2026-12-26T10:12:44Z\",\"kind\":\"check-run\",\"summary\":\"Checks failed: 2 type errors\",\"link\":null,\"detail\":null}}"
+event:step
+data:{"n":14,"at":"2026-12-26T10:12:44Z","kind":"check-run","summary":"Checks failed: 2 type errors","link":null,"detail":null}
 
 event:heartbeat
 data:{}
 
-data:"{\"outcome\":{\"result\":\"done\",\"reason\":\"…\",\"stageReached\":\"finishing\",\"lastTried\":null},\"endedAt\":\"2026-12-26T10:31:09Z\"}"
+event:outcome
+data:{"outcome":{"result":"done","reason":"…","stageReached":"finishing","lastTried":null},"endedAt":"2026-12-26T10:31:09Z"}
 ```
 
-| Object | Sent |
+| Event | Sent |
 |---|---|
-| `{ "stage": "<stage>" }` | Every stage reached, in order with the steps. A stream opened with `after` starts from the stages reached at or after that step, or the latest when there is none, so a stage may repeat across two streams; a step never does. `done`, `failed` and `cancelled` are not sent as stages: the outcome says them |
-| `{ "step": Step }` | Each step above `after` once, in order of `n`, within 2 seconds of being recorded |
-| `{ "outcome": Outcome, "endedAt": "…" }` | Once the change has ended; the last event |
+| `stage` | Every stage reached, in order with the steps. A stream opened with `after` starts from the stages reached at or after that step, or the latest when there is none, so a stage may repeat across two streams; a step never does. `done`, `failed` and `cancelled` are not sent as stages: the outcome says them |
+| `step`, the Step | Each step above `after` once, in order of `n`, within 2 seconds of being recorded |
+| `outcome` | Once the change has ended; the last event |
 | `heartbeat` | After 15 seconds with nothing else sent |
 
 The stream ends: after the outcome; when the token that opened it expires; after 60 minutes for a
 session; when the core restarts. A follower whose stream ended without an outcome follows again
-with `after` set to the last step it has, and misses and repeats nothing. An object with a field
+with `after` set to the last step it has, and misses and repeats nothing. An event or a field
 not listed here is safe to ignore.
 
 `GET /api/changes/{id}?after=<n>` is unchanged.
