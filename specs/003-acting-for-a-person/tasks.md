@@ -119,12 +119,12 @@ implementation makes them pass.
 
 **Purpose**: the documentation, and the proof that the whole agrees.
 
-- [ ] T026 [P] Update `docs/reference/core-api.md` from contracts/core-api.md: access by token, the reference's bodies and refusals, `acting` on the change, proposal and turn, and the stream with its framing and how to resume; say the page is no longer the only client
-- [ ] T027 [P] Update `docs/reference/configuration.md` with `FORGE_ACTORS`, and `docs/deploy/identity-provider.md` and `deploy/identity-provider.md` with a client for an actor: its audience mapper for the core's client and what its tokens must carry, from contracts/configuration.md
-- [ ] T028 [P] Update `docs/concepts/roles-and-access.md` (an actor is not a builder; what a listed actor can do, for how long, and what is recorded), `docs/build/follow-a-change.md` (following a change as a stream, beside polling) and `docs/reference/glossary.md` (actor, reference, follower, as `GLOSSARY.md` defines them)
-- [ ] T029 Regenerate the documentation's outputs with `uv run --project tools/docs docs build` from the repository root, so the copies under `plugin/skills/` and the site's indexes follow T026 to T028; commit what it writes and edit none of it by hand
-- [ ] T030 Run the whole check: `sbt test` in `core/`; the checker from the repository root, as quickstart.md gives it, printing `0 findings`; and compare the test names of `ActorAccessSuite`, `ActingRecordSuite` and `ChangeStreamSuite` with the scenario names in `features/core/`: every scenario has a test of its name
-- [ ] T031 Walk quickstart.md "By hand" as far as a development machine allows (the fixture's core with `FORGE_ACTORS=smith` and `TestIdentity`'s tokens stand in for an installation); record in `specs/003-acting-for-a-person/quickstart.md` what was verified on the machine and what waits for an installation with a real identity provider
+- [X] T026 [P] Update `docs/reference/core-api.md` from contracts/core-api.md: access by token, the reference's bodies and refusals, `acting` on the change, proposal and turn, and the stream with its framing and how to resume; say the page is no longer the only client
+- [X] T027 [P] Update `docs/reference/configuration.md` with `FORGE_ACTORS`, and `docs/deploy/identity-provider.md` and `deploy/identity-provider.md` with a client for an actor: its audience mapper for the core's client and what its tokens must carry, from contracts/configuration.md
+- [X] T028 [P] Update `docs/concepts/roles-and-access.md` (an actor is not a builder; what a listed actor can do, for how long, and what is recorded), `docs/build/follow-a-change.md` (following a change as a stream, beside polling) and `docs/reference/glossary.md` (actor, reference, follower, as `GLOSSARY.md` defines them)
+- [X] T029 Regenerate the documentation's outputs with `uv run --project tools/docs docs build` from the repository root, so the copies under `plugin/skills/` and the site's indexes follow T026 to T028; commit what it writes and edit none of it by hand
+- [X] T030 Run the whole check: `sbt test` in `core/`; the checker from the repository root, as quickstart.md gives it, printing `0 findings`; and compare the test names of `ActorAccessSuite`, `ActingRecordSuite` and `ChangeStreamSuite` with the scenario names in `features/core/`: every scenario has a test of its name
+- [X] T031 Walk quickstart.md "By hand" as far as a development machine allows (the fixture's core with `FORGE_ACTORS=smith` and `TestIdentity`'s tokens stand in for an installation); record in `specs/003-acting-for-a-person/quickstart.md` what was verified on the machine and what waits for an installation with a real identity provider
 
 ---
 

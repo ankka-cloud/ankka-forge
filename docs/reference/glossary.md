@@ -14,6 +14,9 @@ alterable by the agent. Decides whether a version can run.
 **Access check**: The fixed part of the application, in the protected `forge` crate, that decides who may call it
 and tells the rest of it who is calling. Supplied with the template; the agent cannot change it.
 
+**Actor**: A program that calls the core for a builder who is present, with that builder's token, which
+names it. Never a builder and holds no role. An instance admits only the actors its operator lists.
+
 **Application**: What the instance has built for its purpose: one Rust ankka service, in one
 repository, at its own address. Its state is `none`, `changing`, `running` or `failed`.
 
@@ -36,6 +39,8 @@ The agent cannot change it.
 
 **Epoch**: The number in the proving copy's name, `FORGE_PROVING_EPOCH`. A new epoch is a new, empty
 proving copy.
+
+**Follower**: Whoever holds a change's stream open: a builder, or an actor.
 
 **Instance**: One installation of the forge: a core, the application it has built, its proving copy and
 its repository.
@@ -63,6 +68,9 @@ reads one back.
 
 **Running application**: The version people use, as the service `application` by default. `main` in the
 repository is always its source.
+
+**Reference**: The text an actor gives with an act, naming the words the person acted with, such as an
+utterance in a meeting. Kept beside the person and the actor, and not interpreted.
 
 **Run token**: The value that replaces `${run}` in a check, unique to each run, so every run works on
 records of its own.

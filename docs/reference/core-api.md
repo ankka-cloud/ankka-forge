@@ -1,15 +1,15 @@
 ---
 title: The core's HTTP API
-description: Every route the core serves — the page, sign-in, and the JSON routes the page calls for the instance, conversations, proposals and changes — with who may call each and what it answers.
+description: Every route the core serves — the page, sign-in, and the JSON routes the page and an actor call for the instance, conversations, proposals and changes, and a change's steps as a stream — with who may call each and what it answers.
 kind: reference
 related: [concepts/roles-and-access.md, build/follow-a-change.md, reference/purpose.md]
 ---
 
 # The core's HTTP API
 
-The core serves its page, sign-in, and the JSON routes the page calls, all at its own address. The page
-is the only client the routes are designed for; they are stable enough to call from a script or a test
-with a signed-in session.
+The core serves its page, sign-in, and the JSON routes under `/api`, all at its own address. Two kinds
+of client call those routes: the page, with a signed-in session, and an **actor**, a program that calls
+for a builder with that builder's token.
 
 ## Who may call what
 
@@ -17,12 +17,42 @@ with a signed-in session.
 |---|---|
 | `GET /`, `GET /assets/{file}`, `GET /auth/sign-in`, `GET /auth/callback`, `POST /auth/sign-out` | Nothing |
 | `GET /auth/me`, `GET /auth/token` | A session |
-| `/api/*` | A session whose person holds the builder role |
+| `/api/*` | A session whose person holds the builder role, or a bearer token of such a person issued to a listed actor |
 
 - No session on `/api/*`: `401`. A session without the builder role: `403`. The page turns `401` into a
   redirect to sign in.
-- Every `POST` under `/api` needs the header `X-Forge-Csrf` with the value `GET /auth/me` returned.
+- On a session, every `POST` under `/api` needs the header `X-Forge-Csrf` with the value `GET /auth/me`
+  returned.
 - The session is a cookie, `HttpOnly`, `Secure`, `SameSite=Lax`, holding a random id.
+
+### With a token
+
+A call to `/api` with an `Authorization` header is decided by its token alone; a session cookie beside it
+is not read. The token is an access token of the instance's identity provider, with the core's client
+(`FORGE_OIDC_CLIENT`) in `aud`, the builder role in `realm_access.roles`, and in `azp` the client it was
+issued to, which is the actor and must be listed in `FORGE_ACTORS`. No CSRF value is needed. What it
+opens is the person's: their conversations, and no other builder's.
+
+| Case | Answer |
+|---|---|
+| Malformed, expired, from another issuer, for another audience, or a scheme other than `Bearer` | `401`, `the token was refused` |
+| The identity provider's keys cannot be fetched | `401`, `the token could not be checked` |
+| No `azp` | `403`, `the token names no actor` |
+| `azp` is not in `FORGE_ACTORS` | `403`, `this instance does not admit the actor <azp>` |
+| The person does not hold the builder role | `403`, `you do not have the builder role` |
+
+The core keeps no token it is called with. `/auth/*` takes none.
+
+### The reference
+
+An actor may say on what words the person acted: `reference`, in the JSON body of the four routes that
+record a person. It is required to confirm a proposal and optional otherwise. It is at most 500
+characters, kept as given apart from the space around it, and never interpreted. A session may not give
+one. Each refusal is a `400` and records nothing: `an actor needs a reference to confirm`, `a reference is
+at most 500 characters`, `a reference needs an actor`. No body, or `{}`, gives none.
+
+Wherever an answer names a person who acted, `acting` is beside it: `null` for an act at the page, else
+`{ "actor": "…", "reference": "…" }`, `reference` being `null` when none was given.
 
 ## Sign-in
 
@@ -62,7 +92,7 @@ document, `running` is `{ version, commit, since }`, and `repository` and `addre
 | `GET /api/conversations` | | The caller's conversations, newest first: `id`, `startedAt`, `lastMessage` |
 | `POST /api/conversations` | | `201 { id }` |
 | `GET /api/conversations/{id}` | | `{ id, startedAt, turns }`; `404` for another builder's conversation |
-| `POST /api/conversations/{id}/messages` | `{ "text": "…" }` | `202 { turnId }`; `409` while the conversation's last turn is pending |
+| `POST /api/conversations/{id}/messages` | `{ "text": "…", "reference": "…" }`, `reference` from an actor only | `202 { id }`, the turn's id; `409` while the conversation's last turn is pending |
 | `GET /api/turns/{id}` | | One turn |
 
 A turn:
@@ -73,6 +103,7 @@ A turn:
   "conversationId": "k-6mmg2iuc",
   "askedBy": "6f92068c-…",
   "askedByName": "Carol",
+  "acting": null,
   "text": "How much of widget is reserved, and against which orders?",
   "askedAt": "2026-10-01T10:02:11Z",
   "status": "answered",
@@ -92,20 +123,22 @@ A turn:
 
 | Route | Answers |
 |---|---|
-| `GET /api/proposals/{id}` | `{ proposal, status, changeId, cannotConfirm }`; `cannotConfirm` is `stale` or `change-in-progress` when it cannot be confirmed |
+| `GET /api/proposals/{id}` | `{ proposal, status, changeId, cannotConfirm, decidedBy, acting }`; `decidedBy` is who confirmed or discarded it; `cannotConfirm` is `stale` or `change-in-progress` when it cannot be confirmed |
 | `POST /api/proposals/{id}/confirm` | `201 { id }`, the change's id, also when the proposal was already confirmed; `409` with the reason otherwise |
 | `POST /api/proposals/{id}/discard` | `204` |
 
-Confirming is the only route that causes anything outside the core to change.
+Confirm and discard take `{ "reference": "…" }` from an actor. Confirming a confirmed proposal again
+answers the same change and leaves its record as it was. Confirming is the only route that causes anything outside the core to change.
 [Purpose and checks](purpose.md) has the proposal's shape.
 
 ## Changes
 
 | Route | Answers |
 |---|---|
-| `GET /api/changes` | Every change, newest first: `{ id, request, stage, confirmedBy, startedAt, endedAt, outcome, tokens }` |
+| `GET /api/changes` | Every change, newest first: `{ id, request, stage, confirmedBy, acting, startedAt, endedAt, outcome, tokens }` |
 | `GET /api/changes/{id}?after=<n>` | The change, with only the steps numbered above `n` |
-| `POST /api/changes/{id}/cancel` | `202`; `409` when it has ended |
+| `GET /api/changes/{id}/steps?after=<n>` | The change as a stream of events, below |
+| `POST /api/changes/{id}/cancel` | `202`; `409` when it has ended. Takes `{ "reference": "…" }` from an actor |
 
 A change:
 
@@ -115,7 +148,10 @@ A change:
   "request": "Let stock be reserved against an order…",
   "proposalId": "p-7",
   "confirmedBy": "Carol",
+  "acting": { "actor": "ankka-smith", "reference": "utterance u-41" },
   "stage": "proving",
+  "stages": [ { "stage": "preparing", "at": "2026-10-01T10:10:00Z", "afterStep": 0 } ],
+  "cancel": null,
   "limits": { "attempts": 12, "tokens": 15000000, "minutes": 45 },
   "attempts": 3,
   "usage": { "input": 2210043, "output": 61220 },
@@ -131,7 +167,37 @@ A change:
 
 When the change has ended, `outcome` is `{ result, reason, stageReached, lastTried }`, `result` being
 `done`, `failed` or `cancelled`. The page polls a change that has not ended every two seconds, passing
-the last step number it has.
+the last step number it has. `stages` is every stage reached, `afterStep` being the last step before it.
+Once someone has cancelled, `cancel` is `{ by, at, acting }`.
+
+### A change as a stream
+
+`GET /api/changes/{id}/steps` answers `text/event-stream` and stays open, sending what happens to the
+change within two seconds of its being recorded. `after` is the last step the reader already has; without
+it, every step is sent. A caller who may not read the change is refused as JSON before any event.
+
+```text
+event:stage
+data:{"stage":"proving"}
+
+event:step
+data:{"n":14,"at":"2026-10-01T10:21:40Z","kind":"check-run","summary":"Checks failed: 2 type errors","link":null,"detail":null}
+
+event:outcome
+data:{"outcome":{"result":"done","reason":"…","stageReached":"finishing","lastTried":null},"endedAt":"2026-10-01T10:31:09Z"}
+```
+
+| Event | Sent |
+|---|---|
+| `stage` | Every stage reached, in order with the steps. How the change ended is not sent as a stage |
+| `step` | Each step above `after`, once, in order |
+| `outcome` | When the change has ended. It is the last event |
+| `heartbeat` | After 15 seconds with nothing else sent |
+
+The `event` and `data` lines of one event may come in either order. The stream ends after the outcome,
+when the token that opened it expires, or after an hour on a session. A reader whose stream ended with no
+outcome opens another with `after` set to the last step it has: no step is missed or repeated, and the
+latest stage may be.
 
 ## Shapes and errors
 

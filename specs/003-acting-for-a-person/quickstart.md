@@ -40,3 +40,15 @@ address.
    differs but the "through" line on changes an actor made.
 
 Expected throughout: [contracts/core-api.md](contracts/core-api.md).
+
+## What was verified, and what waits
+
+Verified on a development machine, 2026-12-26: steps 1 to 4, by the suites above. They run the whole
+core over HTTP with a test identity provider that signs real tokens; GitHub, the control plane, the
+application and the model are fakes. For step 5, the page's script was only checked to parse: nobody
+has looked at the "through" line in a browser.
+
+Waits for an installation: that Keycloak's token for an actor's client carries `azp` and, through the
+`ankka-forge` scope, the core's audience, as `docs/deploy/identity-provider.md` says; and that the
+installation's gateway passes an event stream on as it is written and lets it stay open for the
+length of a change.
