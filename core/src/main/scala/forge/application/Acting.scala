@@ -7,8 +7,8 @@ package forge.application
  * reference without an actor cannot be written down.
  */
 final case class Acting(actor: String, reference: Option[String] = None):
-  /** To follow a person's name in a sentence. */
-  def words: String = s" through $actor" + reference.fold("")(r => s" (reference: $r)")
+  /** To follow a person's name in a sentence, on one line whatever the reference holds. */
+  def words: String = s" through $actor" + reference.fold("")(r => s" (reference: ${r.replaceAll("\\s+", " ")})")
 
 object Acting:
 

@@ -35,7 +35,9 @@ final case class ChangeRecord(
 /** A stage the change reached, and the last step recorded before it: where it falls among the steps. */
 final case class StageReached(stage: String, at: Instant, afterStep: Int)
 
-final case class CancelRequest(by: String, at: Instant, acting: Option[Acting] = None)
+final case class CancelRequest(by: String, at: Instant, acting: Option[Acting] = None):
+  /** Why the change ended, for its outcome. */
+  def reason: String = s"cancelled by $by${acting.fold("")(_.words)}"
 
 enum ChangeEvent:
   case Began(id: String, proposalId: String, request: String, confirmedBy: String, branch: String, limits: Limits, at: Instant, acting: Option[Acting] = None)

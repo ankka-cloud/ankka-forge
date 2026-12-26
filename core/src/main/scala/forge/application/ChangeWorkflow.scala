@@ -263,7 +263,7 @@ final class ChangeWorkflow(context: WorkflowContext) extends Workflow[ChangeFlow
     change.call(ChangeEntity.recordUsage).invoke(usage): Unit
     val limits = flow.limits.get
     val minutes = flow.startedAt.map(t => java.time.Duration.between(t, now).toMinutes).getOrElse(0L)
-    if record.cancel.isDefined then ending(flow, Stage.Cancelled, s"cancelled by ${record.cancel.get.by}")
+    if record.cancel.isDefined then ending(flow, Stage.Cancelled, record.cancel.get.reason)
     else if flow.limitReached.isDefined then ending(flow, Stage.Failed, flow.limitReached.get.replace("the change's limit", "the change reached its limit"))
     else if usage.counted >= limits.tokens then
       ending(flow, Stage.Failed, s"the change reached its limit on model usage (${limits.tokens} tokens)")
@@ -486,7 +486,7 @@ final class ChangeWorkflow(context: WorkflowContext) extends Workflow[ChangeFlow
       val record = change.call(ChangeEntity.get).invoke()
       if record.cancel.isDefined then
         stepEffects
-          .updateState(flow.copy(ending = Some(Outcome(Stage.Cancelled, s"cancelled by ${record.cancel.get.by}", Stage.Replacing, flow.lastTried))))
+          .updateState(flow.copy(ending = Some(Outcome(Stage.Cancelled, record.cancel.get.reason, Stage.Replacing, flow.lastTried))))
           .thenTransitionTo(ChangeWorkflow.putBackStep.ref)
       else stepEffects.updateState(flow).thenTransitionTo(ChangeWorkflow.finishStep.ref)
     else

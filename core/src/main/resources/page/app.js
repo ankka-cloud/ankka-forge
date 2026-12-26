@@ -183,7 +183,7 @@ async function openConversation(id) {
     } catch (err) {
       // A turn that cannot be drawn says so, and the rest of the conversation is still shown.
       console.error("could not draw a turn", t.id, err)
-      ol.append(el("li", `${t.askedByName}: ${t.text}\n(This turn could not be shown: ${err.message})`, "turn warn"))
+      ol.append(el("li", `${t.askedByName}${through(t.acting)}: ${t.text}\n(This turn could not be shown: ${err.message})`, "turn warn"))
     }
   }
   const pending = c.turns.find((t) => (t.status ?? "pending") === "pending")

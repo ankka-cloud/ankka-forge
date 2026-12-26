@@ -144,6 +144,7 @@ class ActingRecordSuite extends ChangeScripts:
     val seen = read(s"/api/changes/$c")
     assertEquals(seen("cancel").flatMap(_("by")).flatMap(_.asString), Some("Carol"))
     assertEquals(seen("cancel").flatMap(acting), Some("smith" -> Some("utterance u-43")))
+    assertEquals(seen("outcome").flatMap(_("reason")).flatMap(_.asString), Some("cancelled by Carol through smith (reference: utterance u-43)"))
     assertEquals(acting(seen), None, "it was confirmed at the page")
   }
 
