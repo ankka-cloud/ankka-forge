@@ -22,8 +22,11 @@ import java.util.Base64
 import javax.net.ssl.{SSLContext, TrustManagerFactory}
 import scala.jdk.CollectionConverters.*
 
-/** A person, as their verified token says. */
-final case class Identity(subject: String, name: Option[String], roles: Set[String])
+/**
+ * A person, as their verified token says. `actor` is the client the token was issued to (`azp`),
+ * as the identity provider states it.
+ */
+final case class Identity(subject: String, name: Option[String], roles: Set[String], actor: Option[String], expiresAt: Instant)
 
 /** What the token endpoint returned, and when the access token expires. */
 final case class Tokens(accessToken: String, refreshToken: Option[String], idToken: Option[String], expiresAt: Instant)
@@ -95,14 +98,15 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
     p.setJWTClaimsSetVerifier(verifier)
     p
 
-  /** A person's access token, checked: signature, issuer, audience (this client), expiry. */
+  /**
+   * A person's access token, checked: signature, issuer, audience (this client), expiry. A refusal
+   * does not repeat the library's words, which can quote what the token claims.
+   */
   def verifyAccessToken(token: String): Identity =
-    val claims =
-      try processor(config.clientId).process(token, null)
-      catch
-        case failure: OidcFailure => throw failure
-        case failure: Exception   => throw OidcFailure(s"the token was refused: ${failure.getMessage}")
-    Oidc.identity(claims)
+    try Oidc.identity(processor(config.clientId).process(token, null))
+    catch
+      case failure: OidcFailure => throw failure
+      case _: Exception         => throw OidcFailure("the token was refused")
 
   private def verifyIdToken(token: String, nonce: String): Unit =
     val claims =
@@ -213,7 +217,7 @@ object Oidc:
         .collect { case list: java.util.List[?] => list.asScala.map(_.toString).toSet }
         .getOrElse(Set.empty)
     val name = Option(claims.getStringClaim("name")).orElse(Option(claims.getStringClaim("preferred_username")))
-    Identity(claims.getSubject, name, roles)
+    Identity(claims.getSubject, name, roles, Option(claims.getStringClaim("azp")).filter(_.nonEmpty), claims.getExpirationTime.toInstant)
 
   def query(pairs: (String, String)*): String =
     pairs.map((k, v) => s"${URLEncoder.encode(k, UTF_8)}=${URLEncoder.encode(v, UTF_8)}").mkString("&")

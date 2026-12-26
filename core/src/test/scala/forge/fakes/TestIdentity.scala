@@ -39,7 +39,7 @@ final class TestIdentity:
 
   def keys: String = new JWKSet(key.toPublicJWK).toString
 
-  def token(subject: String, audience: String = "ankka-forge", nonce: Option[String] = None, expiresIn: Long = lifetimeSeconds): String =
+  def token(subject: String, audience: String = "ankka-forge", nonce: Option[String] = None, expiresIn: Long = lifetimeSeconds, azp: Option[String] = None): String =
     val claims = new JWTClaimsSet.Builder()
       .issuer(issuer)
       .subject(subject)
@@ -50,9 +50,25 @@ final class TestIdentity:
       .claim("name", subject.capitalize)
       .claim("realm_access", Map("roles" -> roles.getOrElse(subject, Set.empty).toList.asJava).asJava)
     nonce.foreach(n => claims.claim("nonce", n))
+    azp.foreach(a => claims.claim("azp", a))
     val jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID).build(), claims.build())
     jwt.sign(new RSASSASigner(key))
     jwt.serialize()
+
+  /** Tokens the core cannot verify, by what is wrong with each (features/core/access.feature). */
+  def faulty(subject: String, azp: String): Vector[(String, String)] =
+    val other = TestIdentity()
+    val foreign =
+      try
+        other.roles(subject) = roles.getOrElse(subject, Set.empty)
+        other.token(subject, azp = Some(azp))
+      finally other.stop()
+    Vector(
+      "has expired"                      -> token(subject, expiresIn = -120, azp = Some(azp)),
+      "is malformed"                     -> "not.a.token",
+      "another identity provider issued" -> foreign,
+      "was issued for another instance"  -> token(subject, audience = "another-forge", azp = Some(azp))
+    )
 
   private def form(body: String): Map[String, String] =
     body.split('&').filter(_.contains('=')).map { kv =>

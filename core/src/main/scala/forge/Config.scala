@@ -32,7 +32,9 @@ final case class Config(
     waitCheckRun: FiniteDuration,
     waitRollout: FiniteDuration,
     serviceTls: Option[Path],
-    coreService: String
+    coreService: String,
+    /** The programs that may call the core for a builder, by the identity provider's client id. */
+    actors: Set[String] = Set.empty
 ):
   /** The proving copy's service name, for this epoch. */
   def provingService: String = s"$application-proving-$provingEpoch"
@@ -163,12 +165,19 @@ object Config:
       waitCheckRun = int("FORGE_WAIT_CHECK_RUN_MINUTES", 15).minutes,
       waitRollout = int("FORGE_WAIT_ROLLOUT_MINUTES", 8).minutes,
       serviceTls = serviceTls,
-      coreService = optional("FORGE_CORE_SERVICE").getOrElse("forge")
+      coreService = optional("FORGE_CORE_SERVICE").getOrElse("forge"),
+      actors = optional("FORGE_ACTORS").toVector.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty).toSet
     )
     if config.project.nonEmpty && !config.project.matches("[a-z]([-a-z0-9]*[a-z0-9])?") then
       missing += s"FORGE_PROJECT '${config.project}' is not a project id"
     if !config.application.matches("[a-z]([-a-z0-9]{0,40}[a-z0-9])?") then
       missing += s"FORGE_APPLICATION '${config.application}' is not a service name of at most 42 characters"
+    config.actors.filterNot(_.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")).foreach { a =>
+      missing += s"FORGE_ACTORS names '$a', which is not a client id"
+    }
+    // The page's own tokens name the core's client: listed, they would act with no CSRF value.
+    if config.actors.contains(config.oidc.clientId) then
+      missing += s"FORGE_ACTORS names '${config.oidc.clientId}', the core's own client"
     if config.limits.turnSeconds >= 870 then
       missing += "FORGE_TURN_MAX_SECONDS must be below 870: a turn's agent call is cut off at ankka.ask-timeout (15 minutes)"
     val problems = missing.result()

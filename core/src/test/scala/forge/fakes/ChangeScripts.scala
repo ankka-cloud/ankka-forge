@@ -13,11 +13,11 @@ trait ChangeScripts extends ForgeFixture:
 
   def json(text: String): Json = Json.parse(text).toOption.getOrElse(fail(s"not JSON: $text"))
 
-  def conversation(browser: Browser): String =
+  def conversation(browser: Client): String =
     json(browser.post("/api/conversations").body())("id").flatMap(_.asString).get
 
   /** Sends a message and waits for its turn to end; returns the turn's JSON. */
-  def say(browser: Browser, conversationId: String, text: String): Json =
+  def say(browser: Client, conversationId: String, text: String): Json =
     val sent = browser.post(s"/api/conversations/$conversationId/messages", Json.obj("text" -> Json.str(text)).render)
     assertEquals(sent.statusCode(), 202, sent.body())
     val turnId = json(sent.body())("id").flatMap(_.asString).get
@@ -27,7 +27,7 @@ trait ChangeScripts extends ForgeFixture:
     }
 
   /** A turn that proposes `purpose`, answered by the scripted Conversation; returns the proposal's id. */
-  def propose(browser: Browser, purpose: Purpose, request: String): String =
+  def propose(browser: Client, purpose: Purpose, request: String): String =
     model
       .expectToolCall("propose_change", Json.obj("request" -> Json.str(request), "purpose" -> Json.str(Purpose.toJson(purpose))))
       .expectText("I have proposed it. Confirm it to have it built.")
@@ -42,8 +42,10 @@ trait ChangeScripts extends ForgeFixture:
       .expectToolCall("prove", Json.obj())
       .expectCompleteTask(BuildResult("from-the-test", "Built it."))
 
-  def confirm(browser: Browser, proposalId: String): String =
-    val confirmed = browser.post(s"/api/proposals/$proposalId/confirm")
+  def reference(words: String): String = Json.obj("reference" -> Json.str(words)).render
+
+  def confirm(browser: Client, proposalId: String, words: Option[String] = None): String =
+    val confirmed = browser.post(s"/api/proposals/$proposalId/confirm", words.fold("")(reference))
     assertEquals(confirmed.statusCode(), 201, confirmed.body())
     json(confirmed.body())("id").flatMap(_.asString).get
 
