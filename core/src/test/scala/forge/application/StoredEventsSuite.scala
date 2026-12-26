@@ -31,6 +31,13 @@ class StoredEventsSuite extends munit.FunSuite:
       ProposalEvent.Discarded("Carol", at, None))
   }
 
+  test("an instance's beginning of a change, and its state") {
+    reads(InstanceEntity.eventSerializer, """{"type":"ChangeBegun","changeId":"c-1","proposalId":"p-1","by":"Carol","at":"2026-12-01T10:00:00Z"}""",
+      InstanceEvent.ChangeBegun("c-1", "p-1", "Carol", at, None))
+    reads(InstanceEntity.stateSerializer, """{"changeInProgress":"c-1","changeProposal":"p-1"}""",
+      InstanceState(changeInProgress = Some("c-1"), changeProposal = Some("p-1")))
+  }
+
   test("a turn's asking") {
     reads(TurnEntity.eventSerializer,
       """{"type":"Asked","ask":{"id":"t-1","conversationId":"k-1","askedBy":"carol","askedByName":"Carol","text":"How?","duringChange":null,"at":"2026-12-01T10:00:00Z"}}""",
