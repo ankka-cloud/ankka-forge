@@ -79,7 +79,8 @@ names the person and neither of the others.
 - added `features/core/change-record.feature`: The actor is taken from the token, never from what the call says
 - added `features/core/change-record.feature`: A reference given without an actor is refused
 - added `features/core/change-record.feature`: A reference longer than the limit is refused
-- added `features/core/change-record.feature`: An actor may confirm without a reference
+- added `features/core/change-record.feature`: Confirming through an actor without a reference is refused
+- added `features/core/change-record.feature`: An actor may discard without a reference
 - added `features/core/change-record.feature`: The list of changes shows the actor beside who confirmed
 - added `features/core/change-record.feature`: Confirming twice keeps the first record
 - added `features/core/change-record.feature`: A proposal discarded through an actor names the actor and the reference
@@ -167,7 +168,8 @@ record once it has ended: every step once, in order, then the outcome, then the 
 **The record**
 
 - **FR-010**: A change confirmed through an actor MUST record, beside who confirmed it, the actor
-  and, when one was given, the reference.
+  and the reference. Confirming through an actor without a reference MUST be refused, and nothing
+  begins.
 - **FR-011**: A change confirmed at the page MUST record no actor and no reference.
 - **FR-012**: A reference is text the actor gives with an act, naming the words the person made
   it with. The core MUST keep it as given, show it as plain text, and refuse one longer than
@@ -178,8 +180,8 @@ record once it has ended: every step once, in order, then the outcome, then the 
 - **FR-015**: The record MUST NOT change once written: confirming a confirmed proposal again answers
   with the same change and leaves its record as it was.
 - **FR-016**: Every act that records a person MUST record the actor when it is made through one,
-  and MAY carry a reference under the rules of FR-012 and FR-013: confirming a proposal, discarding
-  a proposal, cancelling a change, and asking a question. Each is shown with the actor and the
+  under the rules of FR-012 and FR-013: confirming a proposal, which needs a reference (FR-010),
+  and discarding a proposal, cancelling a change and asking a question, which MAY carry one. Each is shown with the actor and the
   reference wherever the person is shown for it.
 
 **The stream**
@@ -245,6 +247,10 @@ record once it has ended: every step once, in order, then the outcome, then the 
   token naming another program, or none, is refused; an empty list admits none.
 - Q: Which acts through an actor record the actor and may carry a reference? → A: Every act that
   records a person: confirming and discarding a proposal, cancelling a change, asking a question.
+- Q: Must an actor give a reference? → A: To confirm a proposal, yes: confirming through an actor
+  without one is refused. With any other act it may give one.
+- Q: Do the proposed glossary terms stand (token, actor, reference, stream, follower)? → A: All
+  five, as written, with their refused synonyms.
 
 ## Assumptions
 

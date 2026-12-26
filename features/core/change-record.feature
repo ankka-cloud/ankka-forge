@@ -23,7 +23,7 @@ Feature: The record of who acted
     And the change names no reference
 
   Scenario: the actor is taken from the token, never from what the call says
-    When the actor confirms the proposal with the token, claiming to be the actor "scribe"
+    When the actor confirms the proposal with the token and the reference "utterance u-41", claiming to be the actor "scribe"
     Then the change names the actor "smith"
 
   Scenario: a reference given without an actor is refused
@@ -37,10 +37,15 @@ Feature: The record of who acted
     Then the core refuses because a reference is at most 500 characters
     And no change begins
 
-  Scenario: an actor may confirm without a reference
+  Scenario: confirming through an actor without a reference is refused
     When the actor confirms the proposal with the token
-    Then the change names the actor "smith"
-    And the change names no reference
+    Then the core refuses because an actor needs a reference to confirm
+    And no change begins
+
+  Scenario: an actor may discard without a reference
+    When the actor discards the proposal with the token
+    Then the proposal names the actor "smith"
+    And the proposal names no reference
 
   Scenario: the list of changes shows the actor beside who confirmed
     Given "Carol" is signed in at the page

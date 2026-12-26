@@ -1,8 +1,8 @@
 # Glossary
 
 The words the forge's features use, each in exactly one sense. A term marked *Proposed.* has still
-to be settled by `/speckit-clarify`. The forge's established words are defined as
-`docs/reference/glossary.md` defines them for the people who use an instance.
+to be settled by `/speckit-clarify`; none is, at present. The forge's established words are defined
+as `docs/reference/glossary.md` defines them for the people who use an instance.
 
 ## The instance
 
@@ -49,13 +49,13 @@ The value the page holds for a session and gives with every changing call, so th
 can make one on a session.
 
 ### token
-*Proposed.* What the identity provider issues for a person: it says who they are, which roles they
+What the identity provider issues for a person: it says who they are, which roles they
 hold, which program it was issued to, which instance it is for, and until when it holds.
 
 Avoid: key, credential, password
 
 ### actor
-*Proposed.* A program that calls the core for a person who is present, carrying that person's
+A program that calls the core for a person who is present, carrying that person's
 token, which names it. An actor is never a builder and holds no role: it can do what the person
 can do, for as long as the token holds. An instance admits only the actors it lists.
 
@@ -89,21 +89,22 @@ Where a change is: "preparing", "writing", "checking", "proving", "replacing", "
 How a change ended: "done", "failed" or "cancelled", with the reason.
 
 ### reference
-*Proposed.* Text an actor gives with an act, naming the words the person made the act with: for
-an actor in a meeting, the utterance. The core keeps it as given and does not interpret it.
+Text an actor gives with an act, naming the words the person made the act with: for
+an actor in a meeting, the utterance. The core keeps it as given and does not interpret it. An
+actor must give one to confirm a proposal, and may give one with any other act.
 
 Avoid: citation, note, source
 
 ## Following
 
 ### stream
-*Proposed.* One call to the core that stays open and delivers what happens to one change, as it
+One call to the core that stays open and delivers what happens to one change, as it
 happens, until the change ends.
 
 Avoid: feed, subscription
 
 ### follower
-*Proposed.* Whoever holds a stream of a change open: a builder at the page, or an actor.
+Whoever holds a stream of a change open: a builder at the page, or an actor.
 
 Avoid: subscriber, watcher, listener
 

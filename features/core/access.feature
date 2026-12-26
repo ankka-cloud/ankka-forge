@@ -15,8 +15,8 @@ Feature: Access to the core
   Scenario: a changing call with a token needs no CSRF value
     Given a token for "Carol" that names the actor "smith"
     And an open proposal
-    When the actor confirms the proposal with the token and no CSRF value
-    Then a change begins
+    When the actor discards the proposal with the token and no CSRF value
+    Then the proposal is discarded
 
   Scenario: a token of a person without the builder role is refused
     Given an application user "Dave"
