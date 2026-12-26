@@ -31,7 +31,7 @@ final case class Identity(subject: String, name: Option[String], roles: Set[Stri
 /** What the token endpoint returned, and when the access token expires. */
 final case class Tokens(accessToken: String, refreshToken: Option[String], idToken: Option[String], expiresAt: Instant)
 
-final case class OidcFailure(message: String) extends RuntimeException(message):
+final case class OidcFailure(message: String, outage: Boolean = false) extends RuntimeException(message):
   override def fillInStackTrace(): Throwable = this
 
 /**
@@ -57,6 +57,9 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
   // ── keys ──────────────────────────────────────────────────────────────────
 
   @volatile private var keys: Option[(String, JWKSet, Instant)] = None
+  // The last fetch that failed, and when: it is not tried again for `Oidc.RetryKeysAfter`, so calls
+  // made while the provider is down do not each wait for it in turn.
+  @volatile private var failed: Option[(OidcFailure, Instant)] = None
 
   /** The realm's public keys, as JSON, fetched at most every five minutes. */
   def keysJson(): String = loadKeys()._1
@@ -65,7 +68,14 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
     keys match
       case Some((json, set, at)) if at.plusSeconds(300).isAfter(clock.instant()) => (json, set)
       case cached =>
+        // Tolerate an outage for as long as the keys we have are an hour old.
+        def tolerated(failure: OidcFailure): (String, JWKSet) = cached match
+          case Some((json, set, at)) if at.plusSeconds(3600).isAfter(clock.instant()) => (json, set)
+          case _ => throw failure
         try
+          failed match
+            case Some((failure, at)) if at.plus(Oidc.RetryKeysAfter).isAfter(clock.instant()) => throw Oidc.Remembered(failure)
+            case _ => ()
           val response = http.send(
             forwarded(HttpRequest.newBuilder(URI.create(Oidc.keysUrl(config))).timeout(Duration.ofSeconds(10)).GET()).build(),
             HttpResponse.BodyHandlers.ofString()
@@ -75,13 +85,17 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
           // Only the public parts, whatever was served.
           val json = set.toPublicJWKSet.toString
           keys = Some((json, set.toPublicJWKSet, clock.instant()))
+          failed = None
           (json, set.toPublicJWKSet)
         catch
+          case Oidc.Remembered(failure) => if failure.outage then tolerated(failure) else throw failure
+          case failure: OidcFailure =>
+            failed = Some((failure, clock.instant()))
+            throw failure
           case failure: java.io.IOException =>
-            cached match
-              // Tolerate an outage for as long as the keys we have are an hour old.
-              case Some((json, set, at)) if at.plusSeconds(3600).isAfter(clock.instant()) => (json, set)
-              case _ => throw OidcFailure(s"could not reach the identity provider (${failure.getClass.getSimpleName})")
+            val unreachable = OidcFailure(s"could not reach the identity provider (${failure.getClass.getSimpleName})", outage = true)
+            failed = Some((unreachable, clock.instant()))
+            tolerated(unreachable)
   }
 
   // ── verifying ─────────────────────────────────────────────────────────────
@@ -196,6 +210,11 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
         .header("X-Forwarded-Port", port.toString)
 
 object Oidc:
+  /** How long a failed fetch of the keys is remembered before the provider is asked again. */
+  val RetryKeysAfter: Duration = Duration.ofSeconds(5)
+
+  private final case class Remembered(failure: OidcFailure) extends scala.util.control.ControlThrowable
+
 
   /** Where the identity provider's public keys are, at the address it is reached on in the cluster. */
   def keysUrl(config: OidcConfig): String =
