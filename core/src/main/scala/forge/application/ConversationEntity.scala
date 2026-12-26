@@ -74,7 +74,8 @@ final case class Turn(
     usage: Usage = Usage(),
     tookMs: Option[Long] = None,
     toolCalls: Int = 0,
-    begun: Boolean = false
+    begun: Boolean = false,
+    acting: Option[Acting] = None
 )
 
 object Turn:
@@ -82,7 +83,7 @@ object Turn:
   val Answered    = "answered"
   val NotAnswered = "not-answered"
 
-final case class Ask(id: String, conversationId: String, askedBy: String, askedByName: String, text: String, duringChange: Option[String], at: Instant)
+final case class Ask(id: String, conversationId: String, askedBy: String, askedByName: String, text: String, duringChange: Option[String], at: Instant, acting: Option[Acting] = None)
 final case class Answer(text: String, proposalId: Option[String], usage: Usage, at: Instant)
 final case class NotAnswered(reason: String, usage: Usage, at: Instant)
 
@@ -103,7 +104,7 @@ final class TurnEntity extends EventSourcedEntity[Turn, TurnEvent]:
   def applyEvent(event: TurnEvent): Turn =
     val s = currentState
     event match
-      case Asked(a) => Turn(a.id, a.conversationId, a.askedBy, a.askedByName, a.text, Some(a.at), duringChange = a.duringChange)
+      case Asked(a) => Turn(a.id, a.conversationId, a.askedBy, a.askedByName, a.text, Some(a.at), duringChange = a.duringChange, acting = a.acting)
       case Begun(_)            => s.copy(begun = true)
       case BasisRecorded(b)    => s.copy(basis = s.basis :+ b, toolCalls = s.toolCalls + 1)
       case ProposalRecorded(p) => s.copy(proposalId = Some(p))

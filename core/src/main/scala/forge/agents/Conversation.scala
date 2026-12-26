@@ -119,7 +119,7 @@ final class ConversationTools(w: Wiring, client: ComponentClient, turnId: String
     .handle(n => recorded("list_changes", s"the last $n changes") {
       instance.changes.take(n.max(1).min(50)).map { id =>
         val c = client.forEventSourcedEntity(EntityId(id)).call(ChangeEntity.get).invoke()
-        s"$id: ${c.stage}; confirmed by ${c.confirmedBy} at ${c.confirmedAt.getOrElse("")}; request: ${c.request.take(200)}" +
+        s"$id: ${c.stage}; confirmed by ${c.confirmedBy}${c.acting.fold("")(_.words)} at ${c.confirmedAt.getOrElse("")}; request: ${c.request.take(200)}" +
           c.outcome.fold("")(o => s"; outcome: ${o.result}: ${o.reason}")
       }.mkString("\n").ifEmpty("There have been no changes.")
     })
@@ -134,7 +134,7 @@ final class ConversationTools(w: Wiring, client: ComponentClient, turnId: String
       else
         val steps = c.steps.takeRight(40).map(s => s"${s.n}. [${s.kind}] ${s.summary}${s.detail.map(d => " " + d.render.take(600)).getOrElse("")}")
         s"""Change ${c.id}: ${c.stage}. Request: ${c.request}
-           |Confirmed by ${c.confirmedBy} at ${c.confirmedAt.getOrElse("")}. Attempts: ${c.attempts}. Usage: ${c.usage.counted} tokens.
+           |Confirmed by ${c.confirmedBy}${c.acting.fold("")(_.words)} at ${c.confirmedAt.getOrElse("")}. Attempts: ${c.attempts}. Usage: ${c.usage.counted} tokens.
            |${c.outcome.fold("")(o => s"Outcome: ${o.result}: ${o.reason} (stage reached: ${o.stageReached}; last tried: ${o.lastTried.getOrElse("-")})")}
            |Steps:
            |${steps.mkString("\n")}""".stripMargin

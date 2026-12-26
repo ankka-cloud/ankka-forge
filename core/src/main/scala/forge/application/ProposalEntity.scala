@@ -25,7 +25,8 @@ final case class ProposalState(
     status: String = ProposalState.Open,
     changeId: Option[String] = None,
     decidedBy: Option[String] = None,
-    decidedAt: Option[Instant] = None
+    decidedAt: Option[Instant] = None,
+    acting: Option[Acting] = None
 )
 
 object ProposalState:
@@ -35,11 +36,11 @@ object ProposalState:
 
 enum ProposalEvent:
   case Stored(proposal: Proposal)
-  case Confirmed(changeId: String, by: String, at: Instant)
-  case Discarded(by: String, at: Instant)
+  case Confirmed(changeId: String, by: String, at: Instant, acting: Option[Acting] = None)
+  case Discarded(by: String, at: Instant, acting: Option[Acting] = None)
 
-final case class Confirm(changeId: String, by: String, at: Instant)
-final case class Discard(by: String, at: Instant)
+final case class Confirm(changeId: String, by: String, at: Instant, acting: Option[Acting] = None)
+final case class Discard(by: String, at: Instant, acting: Option[Acting] = None)
 
 /** A proposal is immutable once stored: "change the proposal" is a new one (US1, scenario 3). */
 final class ProposalEntity extends EventSourcedEntity[ProposalState, ProposalEvent]:
@@ -48,11 +49,11 @@ final class ProposalEntity extends EventSourcedEntity[ProposalState, ProposalEve
   def emptyState: ProposalState = ProposalState()
 
   def applyEvent(event: ProposalEvent): ProposalState = event match
-    case Stored(p)                => currentState.copy(proposal = Some(p))
-    case Confirmed(change, by, at) =>
-      currentState.copy(status = ProposalState.Confirmed, changeId = Some(change), decidedBy = Some(by), decidedAt = Some(at))
-    case Discarded(by, at) =>
-      currentState.copy(status = ProposalState.Discarded, decidedBy = Some(by), decidedAt = Some(at))
+    case Stored(p) => currentState.copy(proposal = Some(p))
+    case Confirmed(change, by, at, acting) =>
+      currentState.copy(status = ProposalState.Confirmed, changeId = Some(change), decidedBy = Some(by), decidedAt = Some(at), acting = acting)
+    case Discarded(by, at, acting) =>
+      currentState.copy(status = ProposalState.Discarded, decidedBy = Some(by), decidedAt = Some(at), acting = acting)
 
   def store(p: Proposal): Effect[Done] =
     currentState.proposal match
@@ -65,14 +66,14 @@ final class ProposalEntity extends EventSourcedEntity[ProposalState, ProposalEve
     if s.proposal.isEmpty then effects.error("no such proposal", ErrorCode.NotFound)
     else if s.status == ProposalState.Confirmed && s.changeId.contains(c.changeId) then effects.reply(Done)
     else if s.status != ProposalState.Open then effects.error(s"the proposal is ${s.status}", ErrorCode.Conflict)
-    else effects.persist(Confirmed(c.changeId, c.by, c.at)).thenReply(_ => Done)
+    else effects.persist(Confirmed(c.changeId, c.by, c.at, c.acting)).thenReply(_ => Done)
 
   def discard(d: Discard): Effect[Done] =
     val s = currentState
     if s.proposal.isEmpty then effects.error("no such proposal", ErrorCode.NotFound)
     else if s.status == ProposalState.Discarded then effects.reply(Done)
     else if s.status != ProposalState.Open then effects.error(s"the proposal is ${s.status}", ErrorCode.Conflict)
-    else effects.persist(Discarded(d.by, d.at)).thenReply(_ => Done)
+    else effects.persist(Discarded(d.by, d.at, d.acting)).thenReply(_ => Done)
 
   def get: ReadOnlyEffect[ProposalState] = effects.reply(currentState)
 

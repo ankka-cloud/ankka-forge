@@ -2,9 +2,9 @@ package forge.api
 
 import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import ankka.core.{Codecs, CommandError, EntityId, ErrorCode}
-import ankka.http.{Acl, EndpointClients, HttpEndpoint, HttpProblem, Respond}
+import ankka.http.{Acl, EndpointClients, FromBody, HttpEndpoint, HttpProblem, Respond}
 import forge.{Ids, Wiring}
-import forge.access.{Callers, Sessions}
+import forge.access.{Caller, Callers, Sessions}
 import forge.application.*
 import forge.domain.{Limits, Purpose}
 
@@ -20,11 +20,25 @@ final case class InstanceView(
 )
 final case class RunningView(version: String, commit: String, since: Option[String])
 final case class Created(id: String)
-final case class Message(text: String)
+final case class Message(text: String, reference: Option[String] = None)
+
+/** What an actor may say with an act: the words the person made it with. No body says nothing. */
+final case class Words(reference: Option[String] = None)
+
+object Words:
+  private val codec: JsonValueCodec[Words] = Wire.make
+
+  /** As any JSON body, except that none at all, which is what the page sends, is `{}`. */
+  given FromBody[Words] = new FromBody[Words]:
+    private val json             = FromBody.json(using codec)
+    val contentType              = json.contentType
+    def read(bytes: Array[Byte]) = if bytes.forall(_.toChar.isWhitespace) then Right(Words()) else json.read(bytes)
+    override val shape           = json.shape
+
 final case class ConversationView(id: String, startedAt: Option[String], turns: Vector[Turn])
 final case class ConversationSummary(id: String, startedAt: Option[String], lastMessage: Option[String])
-final case class ProposalView(proposal: Option[Proposal], status: String, changeId: Option[String], cannotConfirm: Option[String])
-final case class ChangeSummary(id: String, request: String, stage: String, confirmedBy: String, startedAt: Option[String], endedAt: Option[String], outcome: Option[String], tokens: Long)
+final case class ProposalView(proposal: Option[Proposal], status: String, changeId: Option[String], cannotConfirm: Option[String], decidedBy: Option[String], acting: Option[Acting])
+final case class ChangeSummary(id: String, request: String, stage: String, confirmedBy: String, startedAt: Option[String], endedAt: Option[String], outcome: Option[String], tokens: Long, acting: Option[Acting])
 
 object ApiWire:
   given JsonValueCodec[InstanceView]                = Wire.make
@@ -54,6 +68,10 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
   private def reader() = callers.builder(request)
   private def writer() = callers.builder(request, changing = true)
   private def now      = w.clock.instant()
+
+  /** What the act is recorded as made through, or a 400 before anything is recorded. */
+  private def acting(by: Caller, reference: Option[String], required: Boolean = false): Option[Acting] =
+    Acting.of(by.actor, reference, required).fold(why => throw HttpProblem.badRequest(why), identity)
 
   private def instance = client.forEventSourcedEntity(InstanceEntity.Id).call(InstanceEntity.get).invoke()
   private def es(id: String) = client.forEventSourcedEntity(EntityId(id))
@@ -110,6 +128,7 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
     val p = writer()
     val c = ownConversation(id, p.subject)
     if m.text.trim.isEmpty then throw HttpProblem.badRequest("say something")
+    val through = acting(p, m.reference)
     if m.text.length > 20000 then throw HttpProblem.badRequest("a message is at most 20,000 characters")
     c.turns.lastOption.foreach { last =>
       if es(last).call(TurnEntity.get).invoke().status == Turn.Pending then
@@ -117,7 +136,7 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
     }
     val turnId = s"t-${Ids.short()}"
     val during = instance.changeInProgress
-    es(turnId).call(TurnEntity.ask).invoke(Ask(turnId, id, p.subject, p.name, m.text, during, now)): Unit
+    es(turnId).call(TurnEntity.ask).invoke(Ask(turnId, id, p.subject, p.name, m.text, during, now, through)): Unit
     es(id).call(ConversationEntity.addTurn).invoke(turnId): Unit
     client.forWorkflow(EntityId(turnId)).call(TurnWorkflow.start)
       .invoke(forge.agents.TurnInput(turnId, id, m.text, p.name, during)): Unit
@@ -148,31 +167,33 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
   get("/proposals/{id}") { (id: String) =>
     reader(): Unit
     val s = proposal(id)
-    ProposalView(s.proposal, s.status, s.changeId, cannotConfirm(s, instance))
+    ProposalView(s.proposal, s.status, s.changeId, cannotConfirm(s, instance), s.decidedBy, s.acting)
   }
 
   /** Confirming: the instance admits one change at a time, and only on the purpose the proposal was made from. */
-  post("/proposals/{id}/confirm") { (id: String) =>
+  postBody("/proposals/{id}/confirm") { (id: String, words: Words) =>
     val p = writer()
     val s = proposal(id)
     if s.status == ProposalState.Confirmed then Respond(Created(s.changeId.getOrElse("")), 201)
     else
       cannotConfirm(s, instance).foreach(reason => throw HttpProblem.conflict(reason))
+      val through  = acting(p, words.reference, required = true)
       val prop     = s.proposal.get
       val changeId = s"c-${Ids.short()}"
       try
         client.forEventSourcedEntity(InstanceEntity.Id).call(InstanceEntity.beginChange)
           .invoke(BeginChange(changeId, id, prop.basedOnRevision, p.name, now)): Unit
       catch case e: CommandError if e.code == ErrorCode.Conflict => throw HttpProblem.conflict(e.getMessage)
-      es(id).call(ProposalEntity.confirm).invoke(Confirm(changeId, p.name, now)): Unit
-      ForgeApi.startChange(client, changeId, prop, p.name)
+      es(id).call(ProposalEntity.confirm).invoke(Confirm(changeId, p.name, now, through)): Unit
+      ForgeApi.startChange(client, changeId, prop, p.name, through)
       Respond(Created(changeId), 201)
   }
 
-  post("/proposals/{id}/discard") { (id: String) =>
-    val p = writer()
+  postBody("/proposals/{id}/discard") { (id: String, words: Words) =>
+    val p       = writer()
+    val through = acting(p, words.reference)
     proposal(id): Unit
-    try es(id).call(ProposalEntity.discard).invoke(Discard(p.name, now)): Unit
+    try es(id).call(ProposalEntity.discard).invoke(Discard(p.name, now, through)): Unit
     catch case e: CommandError => throw HttpProblem.conflict(e.getMessage)
     Respond((), 204)
   }
@@ -184,7 +205,7 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
     instance.changes.map { id =>
       val c = es(id).call(ChangeEntity.get).invoke()
       ChangeSummary(c.id, c.request, c.stage, c.confirmedBy, c.startedAt.map(_.toString), c.endedAt.map(_.toString),
-        c.outcome.map(o => s"${o.result}: ${o.reason}"), c.usage.counted)
+        c.outcome.map(o => s"${o.result}: ${o.reason}"), c.usage.counted, c.acting)
     }
   }
 
@@ -196,9 +217,10 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
     c
   }
 
-  post("/changes/{id}/cancel") { (id: String) =>
-    val p = writer()
-    try es(id).call(ChangeEntity.requestCancel).invoke(CancelRequest(p.name, now)): Unit
+  postBody("/changes/{id}/cancel") { (id: String, words: Words) =>
+    val p       = writer()
+    val through = acting(p, words.reference)
+    try es(id).call(ChangeEntity.requestCancel).invoke(CancelRequest(p.name, now, through)): Unit
     catch
       case e: CommandError if e.code == ErrorCode.NotFound => throw HttpProblem.notFound(e.getMessage)
       case e: CommandError                                 => throw HttpProblem.conflict(e.getMessage)
@@ -207,10 +229,10 @@ final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
 
 object ForgeApi:
   /** Starts a confirmed change's workflow and its heartbeat. Both are safe to do twice. */
-  def startChange(client: ankka.sdk.ComponentClient, changeId: String, proposal: Proposal, by: String): Unit =
+  def startChange(client: ankka.sdk.ComponentClient, changeId: String, proposal: Proposal, by: String, acting: Option[Acting]): Unit =
     val w      = Wiring.current
     val before = client.forEventSourcedEntity(InstanceEntity.Id).call(InstanceEntity.get).invoke().purpose
     val limits = Limits(w.config.limits.changeAttempts, w.config.limits.changeTokens, w.config.limits.changeMinutes)
     client.forWorkflow(EntityId(changeId)).call(ChangeWorkflow.start)
-      .invoke(StartChange(changeId, proposal.id, proposal.request, by, before, proposal.purpose, proposal.difference, limits, w.clock.instant())): Unit
+      .invoke(StartChange(changeId, proposal.id, proposal.request, by, before, proposal.purpose, proposal.difference, limits, w.clock.instant(), acting)): Unit
     Heartbeat.arm(Heartbeat.Change, changeId)

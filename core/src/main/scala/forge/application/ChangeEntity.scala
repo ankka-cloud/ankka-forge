@@ -26,23 +26,24 @@ final case class ChangeRecord(
     outcome: Option[Outcome] = None,
     branch: String = "",
     commits: Vector[String] = Vector.empty,
-    stepKeys: Vector[String] = Vector.empty
+    stepKeys: Vector[String] = Vector.empty,
+    acting: Option[Acting] = None
 ):
   def ended: Boolean = outcome.isDefined
 
-final case class CancelRequest(by: String, at: Instant)
+final case class CancelRequest(by: String, at: Instant, acting: Option[Acting] = None)
 
 enum ChangeEvent:
-  case Began(id: String, proposalId: String, request: String, confirmedBy: String, branch: String, limits: Limits, at: Instant)
+  case Began(id: String, proposalId: String, request: String, confirmedBy: String, branch: String, limits: Limits, at: Instant, acting: Option[Acting] = None)
   case StageEntered(stage: String, at: Instant)
   case StepAdded(step: Step, key: Option[String])
   case AttemptCounted(attempts: Int)
   case UsageRecorded(usage: Usage)
   case CommitRecorded(sha: String)
-  case CancelRequested(by: String, at: Instant)
+  case CancelRequested(by: String, at: Instant, acting: Option[Acting] = None)
   case Ended(outcome: Outcome, at: Instant)
 
-final case class BeginRecord(id: String, proposalId: String, request: String, confirmedBy: String, branch: String, limits: Limits, at: Instant)
+final case class BeginRecord(id: String, proposalId: String, request: String, confirmedBy: String, branch: String, limits: Limits, at: Instant, acting: Option[Acting] = None)
 
 /** A step to add. `key` makes adding it idempotent: a workflow step that runs again adds it once. */
 final case class AddStep(
@@ -65,21 +66,21 @@ final class ChangeEntity extends EventSourcedEntity[ChangeRecord, ChangeEvent]:
   def applyEvent(event: ChangeEvent): ChangeRecord =
     val s = currentState
     event match
-      case Began(id, proposalId, request, by, branch, limits, at) =>
+      case Began(id, proposalId, request, by, branch, limits, at, acting) =>
         s.copy(id = id, proposalId = proposalId, request = request, confirmedBy = by, confirmedAt = Some(at),
-          startedAt = Some(at), branch = branch, limits = Some(limits))
+          startedAt = Some(at), branch = branch, limits = Some(limits), acting = acting)
       case StageEntered(stage, _)  => s.copy(stage = stage)
       case StepAdded(step, key)    => s.copy(steps = s.steps :+ step, stepKeys = s.stepKeys ++ key)
       case AttemptCounted(n)       => s.copy(attempts = n)
       case UsageRecorded(u)        => s.copy(usage = u)
       case CommitRecorded(sha)     => s.copy(commits = s.commits :+ sha)
-      case CancelRequested(by, at) => s.copy(cancel = Some(CancelRequest(by, at)))
+      case CancelRequested(by, at, acting) => s.copy(cancel = Some(CancelRequest(by, at, acting)))
       case Ended(outcome, at)      => s.copy(stage = outcome.result, outcome = Some(outcome), endedAt = Some(at))
 
   def begin(b: BeginRecord): Effect[Done] =
     if currentState.id == b.id then effects.reply(Done)
     else if currentState.id.nonEmpty then effects.error("a different change has this id", ErrorCode.Conflict)
-    else effects.persist(Began(b.id, b.proposalId, b.request, b.confirmedBy, b.branch, b.limits, b.at)).thenReply(_ => Done)
+    else effects.persist(Began(b.id, b.proposalId, b.request, b.confirmedBy, b.branch, b.limits, b.at, b.acting)).thenReply(_ => Done)
 
   def enterStage(e: EnterStage): Effect[Done] =
     if currentState.ended || currentState.stage == e.stage then effects.reply(Done)
@@ -110,7 +111,7 @@ final class ChangeEntity extends EventSourcedEntity[ChangeRecord, ChangeEvent]:
     if s.id.isEmpty then effects.error("no such change", ErrorCode.NotFound)
     else if s.ended then effects.error("the change has ended", ErrorCode.Conflict)
     else if s.cancel.isDefined then effects.reply(Done)
-    else effects.persist(CancelRequested(c.by, c.at)).thenReply(_ => Done)
+    else effects.persist(CancelRequested(c.by, c.at, c.acting)).thenReply(_ => Done)
 
   /** One outcome only: a second end is ignored, whatever it says. */
   def end(e: End): Effect[Done] =

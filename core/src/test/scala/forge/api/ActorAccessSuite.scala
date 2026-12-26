@@ -1,6 +1,7 @@
 package forge.api
 
 import ankka.agent.Json
+import forge.application.Acting
 import forge.domain.{Samples, Stage}
 import forge.fakes.ChangeScripts
 
@@ -116,7 +117,7 @@ class ActorAccessSuite extends ChangeScripts:
     val first  = propose(smith, Samples.stock, "Run the stock room.")
     val second = propose(smith, Samples.stock, "Run the stock room, again.")
     scriptBuilder(Map("src/lib.rs" -> "// one\n"))
-    val changeId = confirm(smith, first)
+    val changeId = confirm(smith, first, Some("utterance u-7"))
 
     def sameAsAtThePage(reason: String): Unit =
       val atPage  = carol.post(s"/api/proposals/$second/confirm")
@@ -131,5 +132,6 @@ class ActorAccessSuite extends ChangeScripts:
     }: Unit
     assertEquals(ended(changeId).outcome.map(_.result), Some(Stage.Done), explain(change(changeId)))
     assertEquals(change(changeId).confirmedBy, "Carol")
+    assertEquals(change(changeId).acting, Some(Acting("smith", Some("utterance u-7"))))
     sameAsAtThePage("stale")
   }
