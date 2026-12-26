@@ -61,6 +61,21 @@ to sign in to this realm.
 A role withdrawn here stops being honoured within five minutes, the life of one access token. The forge
 has no screen for managing people: who exists and which roles they hold is decided here.
 
+## 5. An actor, if there is one
+
+A program that acts for a builder, such as an assistant in a meeting, needs a client of its own, made as
+that program's documentation says. For the core to admit it:
+
+- Under the client's **Client scopes**, add `ankka-forge` as a *Default* scope. Its tokens then carry the
+  person, their roles and the forge's audience, and Keycloak puts the client's ID in `azp` by itself.
+- Set `FORGE_ACTORS` on the core to that client ID; separate several with commas.
+- Leave **Service accounts roles** off for the client, and never give a service account `forge-builder`:
+  its tokens name the client too, and the program would be a builder with no person present.
+
+The person must hold `forge-builder`. The program's tokens are also good for calling the application when
+the person holds `forge-application-user`. To shut an actor out, take it off the list and apply the core's
+descriptor again.
+
 ## How the core reaches it
 
 People's browsers and tokens use the public issuer, `FORGE_ISSUER`

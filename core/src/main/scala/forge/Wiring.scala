@@ -33,6 +33,16 @@ final class Wiring(
 
 object Wiring:
 
+  /**
+   * A follower's stream: how often it reads the change, how long it may be quiet before it says it is
+   * still open, and how long one opened with a session is held.
+   */
+  final case class Follow(
+      tick: FiniteDuration = 500.millis,
+      quiet: FiniteDuration = 15.seconds,
+      longest: FiniteDuration = 60.minutes
+  )
+
   final case class ModelProviders(builder: ModelProvider, conversation: ModelProvider, judge: ModelProvider)
 
   /**
@@ -46,7 +56,8 @@ object Wiring:
       retry: FiniteDuration = 10.seconds,
       toolPoll: FiniteDuration = 2.seconds,
       heartbeat: FiniteDuration = 5.seconds,
-      giveUpAfter: FiniteDuration = 10.minutes
+      giveUpAfter: FiniteDuration = 10.minutes,
+      follow: Follow = Follow()
   )
 
   @volatile private var wired: Option[Wiring] = None

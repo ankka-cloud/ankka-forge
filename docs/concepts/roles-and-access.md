@@ -29,6 +29,22 @@ session, keyed by an `HttpOnly` cookie. Every route under `/api` reads the sessi
 `401`, a session without the builder role is `403`. Every `POST` also needs the session's CSRF value in
 the `X-Forge-Csrf` header, which the page sends.
 
+## An actor, for a builder who is present
+
+A program can act for a builder without the page: an assistant in a meeting that confirms a proposal when
+the builder says yes. It is called an **actor**. It carries the builder's own token, which the identity
+provider issued to that program and which says so, and the core admits it only if the operator listed it
+in `FORGE_ACTORS`. By default none is listed.
+
+An actor is never a builder. It holds no role and is given nothing by the core: it can do what the person
+whose token it carries can do, for as long as the token holds, and sees that person's conversations and
+no one else's. A token that is refused is not rescued by a session on the same call.
+
+What it does is recorded as the person's, made through the actor. A confirmed or discarded proposal, a
+change, its cancellation and a question each name the person, the actor, and the actor's reference to the
+words the person used. An actor cannot confirm a proposal without a reference. The actor's name is read
+from the token, so a program cannot claim to be another.
+
 ## How the application checks an application user
 
 Every request to the application from outside carries a bearer token for a person. The platform

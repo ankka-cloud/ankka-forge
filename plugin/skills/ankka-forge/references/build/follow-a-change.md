@@ -8,6 +8,13 @@ Confirming a proposal opens the change on the core's page. Every change is also 
 ended is refreshed every two seconds, and a new step appears within ten seconds of happening, without a
 reload. Closing the browser does not stop it.
 
+The page says who confirmed a change and, when a program did it for them, through which one and on what
+words.
+
+A program can follow a change without asking again and again: `GET /api/changes/{id}/steps` stays open
+and sends each stage, each step and the outcome as they are recorded. See
+[The core's HTTP API](../reference/core-api.md#a-change-as-a-stream).
+
 ## What each step says
 
 Each step has a time, a one-line summary and, where one exists, a link:

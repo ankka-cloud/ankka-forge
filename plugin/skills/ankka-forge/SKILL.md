@@ -67,7 +67,7 @@ Open the one a task needs; each is one topic and stands alone.
 
 ### Reference
 
-- `references/reference/core-api.md` — Every route the core serves — the page, sign-in, and the JSON routes the page calls for the instance, conversations, proposals and changes — with who may call each and what it answers.
+- `references/reference/core-api.md` — Every route the core serves — the page, sign-in, and the JSON routes the page and an actor call for the instance, conversations, proposals and changes, and a change's steps as a stream — with who may call each and what it answers.
 - `references/reference/purpose.md` — The JSON shape of a purpose, a proposal and an acceptance check, every kind of step and expectation, and every rule the core enforces before it stores a proposal.
 - `references/reference/limitations.md` — What a forge instance does not do, and the limits a builder or operator will meet — scope, the agent's toolbox, what proving can and cannot catch, and the platform's own gaps.
 - `references/reference/glossary.md` — The terms ankka-forge's documentation uses with a specific meaning — instance, core, application, purpose, proposal, change, proving copy, sweep and the rest.

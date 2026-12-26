@@ -59,7 +59,8 @@ trait ForgeFixture extends munit.FunSuite:
     waitCheckRun = waitCheckRun,
     waitRollout = 1.minute,
     serviceTls = None,
-    coreService = "forge"
+    coreService = "forge",
+    actors = Set("smith")
   )
 
   protected def pace: Wiring.Pace = Wiring.Pace(
@@ -72,9 +73,16 @@ trait ForgeFixture extends munit.FunSuite:
     giveUpAfter = 3.seconds
   )
 
-  override def beforeAll(): Unit =
-    val timers = TimerRuntime(pollInterval = 200.millis)
-    val wiring = Wiring(
+  /** Runs `body` with the core configured to admit `actors`: the routes read the configuration per call. */
+  protected def admitting[A](actors: Set[String])(body: => A): A =
+    Wiring.set(wiring(config.copy(actors = actors)))
+    try body
+    finally Wiring.set(wiring(config))
+
+  private val timers = TimerRuntime(pollInterval = 200.millis)
+
+  private def wiring(config: Config): Wiring =
+    Wiring(
       config = config,
       github = github,
       controlPlane = controlPlane,
@@ -87,7 +95,9 @@ trait ForgeFixture extends munit.FunSuite:
       client = () => kit.componentClient,
       pace = pace
     )
-    Wiring.set(wiring)
+
+  override def beforeAll(): Unit =
+    Wiring.set(wiring(config))
     val server = HttpServer.at("127.0.0.1", port)(Forge.endpoints*)
     val agents = AgentRuntime.withDefaultModel(model, modelTimeout = 30.seconds)
     kit = AnkkaTestKit.start(
@@ -106,8 +116,70 @@ trait ForgeFixture extends munit.FunSuite:
 
   private val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(5)).build()
 
+  /** Whoever calls the core for a person: their browser, or an actor with their token. */
+  trait Client:
+    def get(path: String): HttpResponse[String]
+    def post(path: String, body: String = ""): HttpResponse[String]
+
+  /** A program that calls the core with a person's token: no cookie, no CSRF value. */
+  final class Actor(val token: String, scheme: String = "Bearer") extends Client:
+
+    def request(path: String): HttpRequest.Builder =
+      HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(60)).header("Authorization", s"$scheme $token")
+
+    def send(method: String, path: String, body: Option[String] = None, cookie: Option[String] = None): HttpResponse[String] =
+      val b = request(path)
+      cookie.foreach(b.header("Cookie", _))
+      body.foreach(_ => b.header("Content-Type", "application/json"))
+      http.send(b.method(method, body.fold(HttpRequest.BodyPublishers.noBody())(HttpRequest.BodyPublishers.ofString)).build(), HttpResponse.BodyHandlers.ofString())
+
+    def get(path: String): HttpResponse[String]                     = send("GET", path)
+    def post(path: String, body: String = ""): HttpResponse[String] = send("POST", path, Option(body).filter(_.nonEmpty))
+
+  /**
+   * A stream being read: every event so far, as its name and its JSON, and whether it has ended.
+   * `close` drops the connection, as a network would.
+   */
+  final class Follower(response: HttpResponse[java.io.InputStream]):
+    private val received       = java.util.concurrent.CopyOnWriteArrayList[(String, ankka.agent.Json)]()
+    @volatile var ended        = false
+    val status: Int            = response.statusCode()
+    private val reading = Thread.ofVirtual().start { () =>
+      val lines = java.io.BufferedReader(java.io.InputStreamReader(response.body(), "UTF-8"))
+      var name  = ""
+      var data  = Option.empty[String]
+      try
+        Iterator.continually(lines.readLine()).takeWhile(_ != null).foreach { line =>
+          if line.startsWith("event:") then name = line.drop(6).trim
+          else if line.startsWith("data:") then data = Some(line.drop(5))
+          else if line.isEmpty then // the event is whole; its fields come in either order
+            data.foreach(d => received.add(name -> ankka.agent.Json.parse(d).toOption.get))
+            name = ""
+            data = None
+        }
+        ended = true
+      catch case _: java.io.IOException => ()
+    }
+    def events: Vector[(String, ankka.agent.Json)] = received.toArray(Array.empty[(String, ankka.agent.Json)]).toVector
+    def named(name: String): Vector[ankka.agent.Json] = events.collect { case (`name`, j) => j }
+    def steps: Vector[Int]     = named("step").flatMap(_("n")).flatMap(_.asDouble).map(_.toInt)
+    def stages: Vector[String] = named("stage").flatMap(_("stage")).flatMap(_.asString)
+    def outcome: Option[String] = named("outcome").headOption.flatMap(_("outcome")).flatMap(_("result")).flatMap(_.asString)
+    def close(): Unit =
+      response.body().close()
+      reading.join(5000): Unit
+
+  /** Follows `changeId` with whatever credentials `request` puts on the call. */
+  def follow(changeId: String, after: Option[Int] = None)(credentials: HttpRequest.Builder => HttpRequest.Builder): Follower =
+    val uri = URI.create(s"$baseUrl/api/changes/$changeId/steps${after.fold("")(n => s"?after=$n")}")
+    Follower(http.send(credentials(HttpRequest.newBuilder(uri)).GET().build(), HttpResponse.BodyHandlers.ofInputStream()))
+
+  /** An actor carrying a token of `subject` that names `azp`. */
+  def actorFor(subject: String, azp: String = "smith", expiresIn: Long = 300): Actor =
+    Actor(identity.token(subject, expiresIn = expiresIn, azp = Some(azp)))
+
   /** One person's browser: keeps the session cookie and the CSRF value. */
-  final class Browser:
+  final class Browser extends Client:
     var cookie: Option[String] = None
     var csrf: String           = ""
 

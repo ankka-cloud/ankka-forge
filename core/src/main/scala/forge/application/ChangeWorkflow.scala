@@ -49,7 +49,8 @@ final case class StartChange(
     purpose: Purpose,
     difference: Difference,
     limits: Limits,
-    at: Instant
+    at: Instant,
+    acting: Option[Acting] = None
 )
 
 /** Where the change workflow is, and everything it has asked the outside world for. */
@@ -81,7 +82,8 @@ final case class ChangeFlow(
     ending: Option[Outcome] = None,
     judgeUsage: Usage = Usage(),
     lastTried: Option[String] = None,
-    limitReached: Option[String] = None
+    limitReached: Option[String] = None,
+    acting: Option[Acting] = None
 ):
   def current: Option[ToolRequest] = requests.find(_.status == ToolRequest.Working)
   def pending: Option[ToolRequest] = requests.find(_.status == ToolRequest.Pending)
@@ -139,7 +141,8 @@ final class ChangeWorkflow(context: WorkflowContext) extends Workflow[ChangeFlow
             difference = Some(c.difference),
             limits = Some(c.limits),
             startedAt = Some(c.at),
-            status = ChangeFlow.Running
+            status = ChangeFlow.Running,
+            acting = c.acting
           )
         )
         .transitionTo(ChangeWorkflow.prepareStep.ref)
@@ -233,7 +236,7 @@ final class ChangeWorkflow(context: WorkflowContext) extends Workflow[ChangeFlow
   def prepare: StepEffect = outside(ChangeWorkflow.prepareStep.ref) {
     val flow = enter(Stage.Preparing).copy(retrying = None)
     val purpose = flow.purpose.get
-    change.call(ChangeEntity.begin).invoke(BeginRecord(flow.changeId, flow.proposalId, flow.request, flow.by, flow.branch, flow.limits.get, flow.startedAt.get)): Unit
+    change.call(ChangeEntity.begin).invoke(BeginRecord(flow.changeId, flow.proposalId, flow.request, flow.by, flow.branch, flow.limits.get, flow.startedAt.get, flow.acting)): Unit
     val repo = Steps.ensureRepository(w)
     client.forEventSourcedEntity(InstanceEntity.Id).call(InstanceEntity.recordRepository)
       .invoke(RecordRepository(repo, now)): Unit
@@ -260,7 +263,7 @@ final class ChangeWorkflow(context: WorkflowContext) extends Workflow[ChangeFlow
     change.call(ChangeEntity.recordUsage).invoke(usage): Unit
     val limits = flow.limits.get
     val minutes = flow.startedAt.map(t => java.time.Duration.between(t, now).toMinutes).getOrElse(0L)
-    if record.cancel.isDefined then ending(flow, Stage.Cancelled, s"cancelled by ${record.cancel.get.by}")
+    if record.cancel.isDefined then ending(flow, Stage.Cancelled, record.cancel.get.reason)
     else if flow.limitReached.isDefined then ending(flow, Stage.Failed, flow.limitReached.get.replace("the change's limit", "the change reached its limit"))
     else if usage.counted >= limits.tokens then
       ending(flow, Stage.Failed, s"the change reached its limit on model usage (${limits.tokens} tokens)")
@@ -483,7 +486,7 @@ final class ChangeWorkflow(context: WorkflowContext) extends Workflow[ChangeFlow
       val record = change.call(ChangeEntity.get).invoke()
       if record.cancel.isDefined then
         stepEffects
-          .updateState(flow.copy(ending = Some(Outcome(Stage.Cancelled, s"cancelled by ${record.cancel.get.by}", Stage.Replacing, flow.lastTried))))
+          .updateState(flow.copy(ending = Some(Outcome(Stage.Cancelled, record.cancel.get.reason, Stage.Replacing, flow.lastTried))))
           .thenTransitionTo(ChangeWorkflow.putBackStep.ref)
       else stepEffects.updateState(flow).thenTransitionTo(ChangeWorkflow.finishStep.ref)
     else

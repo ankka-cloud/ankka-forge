@@ -14,6 +14,12 @@ function el(tag, text, cls) {
   return e
 }
 
+/** What follows a person's name when an act of theirs was made through an actor (spec 003). */
+function through(acting) {
+  if (!acting) return ""
+  return ` through ${acting.actor}${acting.reference ? ` (“${acting.reference}”)` : ""}`
+}
+
 async function api(method, path, body) {
   const headers = {}
   if (method !== "GET") headers["X-Forge-Csrf"] = me?.csrf ?? ""
@@ -127,6 +133,7 @@ async function loadChanges() {
     a.href = `#${c.id}`
     a.onclick = (e) => { e.preventDefault(); openChange(c.id) }
     li.append(a, el("div", c.request.slice(0, 140), "muted"))
+    if (c.acting) li.append(el("div", `Confirmed by ${c.confirmedBy}${through(c.acting)}`, "muted"))
     if (c.outcome) li.append(el("div", c.outcome, "muted"))
     ol.append(li)
   }
@@ -176,7 +183,7 @@ async function openConversation(id) {
     } catch (err) {
       // A turn that cannot be drawn says so, and the rest of the conversation is still shown.
       console.error("could not draw a turn", t.id, err)
-      ol.append(el("li", `${t.askedByName}: ${t.text}\n(This turn could not be shown: ${err.message})`, "turn warn"))
+      ol.append(el("li", `${t.askedByName}${through(t.acting)}: ${t.text}\n(This turn could not be shown: ${err.message})`, "turn warn"))
     }
   }
   const pending = c.turns.find((t) => (t.status ?? "pending") === "pending")
@@ -210,7 +217,7 @@ function watchTurn(id) {
 
 async function renderTurn(t) {
   const li = el("li", null, `turn ${t.status}`)
-  li.append(el("div", `${t.askedByName}: ${t.text}`, "asked"))
+  li.append(el("div", `${t.askedByName}${through(t.acting)}: ${t.text}`, "asked"))
   if (t.status === "pending") li.append(el("div", "Working on it…", "muted"))
   if (t.answer) li.append(el("div", t.answer, "answer"))
   if (t.status === "not-answered") li.append(el("div", `Not answered: ${t.notAnsweredBecause}`, "warn"))
@@ -256,7 +263,7 @@ async function renderProposal(id) {
   p.difference = d0
   const node = $("proposal-template").content.firstElementChild.cloneNode(true)
   node.querySelector(".pid").textContent = id
-  node.querySelector(".status").textContent = v.status
+  node.querySelector(".status").textContent = v.acting ? `${v.status} by ${v.decidedBy}${through(v.acting)}` : v.status
   node.querySelector(".summary").textContent = `Revision ${p.purpose.revision}: ${p.purpose.summary}`
   const d = p.difference
   const words = (xs) => (xs.length ? xs.join(", ") : "none")
@@ -339,13 +346,13 @@ async function refreshChange() {
   const facts = $("change-facts")
   facts.replaceChildren()
   const fact = (k, v) => facts.append(el("dt", k), el("dd", v))
-  fact("Confirmed by", `${c.confirmedBy} at ${(c.confirmedAt ?? "").replace("T", " ").slice(0, 19)}`)
+  fact("Confirmed by", `${c.confirmedBy}${through(c.acting)} at ${(c.confirmedAt ?? "").replace("T", " ").slice(0, 19)}`)
   const ended = c.endedAt ? new Date(c.endedAt) : new Date()
   const minutes = c.startedAt ? ((ended - new Date(c.startedAt)) / 60000).toFixed(1) : "0"
   fact("Time", `${minutes} min${c.limits ? ` of ${c.limits.minutes}` : ""}`)
   fact("Attempts", `${c.attempts}${c.limits ? ` of ${c.limits.attempts}` : ""}`)
   fact("Model usage", `${(c.usage.input + c.usage.output).toLocaleString()} tokens${c.limits ? ` of ${c.limits.tokens.toLocaleString()}` : ""}`)
-  if (c.cancel) fact("Cancelled by", c.cancel.by)
+  if (c.cancel) fact("Cancelled by", `${c.cancel.by}${through(c.cancel.acting)}`)
   const outcome = $("change-outcome")
   outcome.hidden = !c.outcome
   if (c.outcome) {

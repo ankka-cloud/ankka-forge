@@ -44,7 +44,7 @@ object Startup:
         val flow = client.forWorkflow(EntityId(changeId)).call(ChangeWorkflow.flow).invoke()
         if flow.status == ChangeFlow.NotStarted then
           val p = client.forEventSourcedEntity(EntityId(proposalId)).call(ProposalEntity.get).invoke()
-          p.proposal.foreach(prop => ForgeApi.startChange(client, changeId, prop, p.decidedBy.getOrElse("")))
+          p.proposal.foreach(prop => ForgeApi.startChange(client, changeId, prop, p.decidedBy.getOrElse(""), p.acting))
         else if flow.status == ChangeFlow.Running then Heartbeat.arm(Heartbeat.Change, changeId)
     }
     problems = found.result()
