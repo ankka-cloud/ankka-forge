@@ -1,7 +1,7 @@
 # Glossary
 
 The words the forge's features use, each in exactly one sense. A term marked *Proposed.* has still
-to be settled by `/speckit-clarify`; none is, at present. The forge's established words are defined
+to be settled by `/speckit-clarify`. The forge's established words are defined
 as `docs/reference/glossary.md` defines them for the people who use an instance.
 
 ## The instance
@@ -61,6 +61,30 @@ can do, for as long as the token holds. An instance admits only the actors it li
 
 Avoid: agent, delegate, bot, client
 
+### platform
+*Proposed.* What an instance and the services beside it run on. It gives leaves, issues leave
+tokens, and knows which service sent a call.
+
+Avoid: cluster, installation, control plane
+
+### leave
+*Proposed.* What a person gives one acting service so that it may read as them for a while. The
+person can end it at any moment. A leave only reads.
+
+Avoid: grant, consent, delegation, permission
+
+### leave token
+*Proposed.* What the platform issues to an acting service under a leave: it names the person and
+the acting service, says nothing of roles, and holds for five minutes. Not a token, which the
+identity provider issues.
+
+### acting service
+*Proposed.* A service on the instance's platform that calls the core under a person's leave,
+named by its project and name. Never a builder, and not an actor: it holds no token of the
+person's. An instance admits only the acting services it lists.
+
+Avoid: delegate, agent
+
 ## What a builder does
 
 ### conversation
@@ -114,4 +138,5 @@ names, lists, list, reads, answers, refuses, receives, records, recorded,
 signed, sign, open, begins, ends, ended, progress,
 confirms, confirmed, discards, discarded, cancels, cancelled, cancelling, asks, asked, follows,
 hold, holds, issued, expires, expired, malformed, missing, needs, reaches,
-who, through, without, longer, claiming, characters
+who, through, without, longer, claiming, characters,
+gave, know, knows, admits, means, minutes, passed, now, outside, caller
