@@ -88,19 +88,19 @@ Feature: Access to the core under a leave
     When the acting service "meetings/smith" reads the instance with the leave token
     Then the core refuses because "Dave" does not hold the builder role
 
-  Scenario: a withdrawn builder role is refused within five minutes under a leave that still stands
+  Scenario: a withdrawn builder role is refused within a minute under a leave that still stands
     Given the acting service "meetings/smith" has read the instance under the leave
     And "Carol" no longer holds the builder role
-    When 5 minutes have passed
+    When 1 minute has passed
     And the acting service "meetings/smith" reads the instance with a leave token under the leave
     Then the core refuses because "Carol" does not hold the builder role
 
-  Scenario: a person made a builder is admitted within five minutes
+  Scenario: a person made a builder is admitted within a minute
     Given an application user "Dave"
     And a leave "Dave" gave the acting service "meetings/smith"
     And the core has refused "Dave" under the leave
     And "Dave" now holds the builder role
-    When 5 minutes have passed
+    When 1 minute has passed
     And the acting service "meetings/smith" reads the instance with a leave token under the leave
     Then the core answers as it answers "Dave" at the page
 

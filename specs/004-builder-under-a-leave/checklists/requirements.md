@@ -33,4 +33,5 @@
 
 - Scope (the read-only half) and the builder check (ask the identity provider) were decided by
   the person before the spec was written, and are recorded under Assumptions.
-- The five-minute bound on a remembered answer is the spec's reading of "within minutes".
+- Four clarifications were asked and answered on 2026-12-27 (glossary; reads opened; the bound
+  on a withdrawn role; the identity provider unreachable) and are written into the spec.

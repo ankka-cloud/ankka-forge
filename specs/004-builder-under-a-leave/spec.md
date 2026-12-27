@@ -68,23 +68,23 @@ with the same leave token, and from outside the platform, and see each refused.
 A leave token does not say whether the person holds the builder role. When one arrives, the core
 asks the identity provider, by the person, and admits the call only if they are a builder. It
 remembers the answer for a short while, so it does not ask on every call. When the builder role
-is withdrawn, the core stops honouring it within five minutes, even though the leave still
-stands. If the core cannot find out, it refuses.
+is withdrawn, a new call is refused within a minute, even though the leave still stands; a
+stream already open ends with its leave token. If the core cannot find out, it refuses.
 
 **Why this priority**: Without it no leave can be admitted safely, since a leave given by anyone
 the identity provider knows would open the core. It is second only because the first story cannot
 be shown without some answer to "who is a builder"; this story makes that answer right over time.
 
 **Independent Test**: Give a listed service a leave from a builder and one from an application
-user: the first reads, the second is refused. Withdraw the builder role and read again after five
-minutes: refused, with the leave still standing. Make the identity provider unreachable and read
+user: the first reads, the second is refused. Withdraw the builder role and read again after a
+minute: refused, with the leave still standing. Make the identity provider unreachable and read
 with a person the core has not asked about: refused, saying it could not find out.
 
 **Acceptance Scenarios** *(each names a scenario in a living feature; none is written here)*:
 
 - added `features/core/leave-access.feature`: A leave given by a person without the builder role is refused
-- added `features/core/leave-access.feature`: A withdrawn builder role is refused within five minutes under a leave that still stands
-- added `features/core/leave-access.feature`: A person made a builder is admitted within five minutes
+- added `features/core/leave-access.feature`: A withdrawn builder role is refused within a minute under a leave that still stands
+- added `features/core/leave-access.feature`: A person made a builder is admitted within a minute
 - added `features/core/leave-access.feature`: The core refuses a leave when it cannot ask the identity provider
 - added `features/core/leave-access.feature`: An instance that cannot ask about roles admits no leave
 
@@ -120,10 +120,10 @@ step once, in order, then the outcome.
   until it expires, a few minutes at most, as on every service of the platform. The core does not
   ask the platform about a leave.
 - The builder role is withdrawn while a stream is open under a leave: the stream ends when its
-  leave token expires, and following again is refused once the core has learned of the
-  withdrawal.
+  leave token expires, five minutes at most after it was opened, and following again is refused.
+  Nothing is honoured past about six minutes after the withdrawal.
 - The identity provider cannot be reached: an answer the core already holds is used until it is
-  five minutes old, and no longer. After that, and for a person never asked about, the call is
+  a minute old, and no longer. After that, and for a person never asked about, the call is
   refused, saying the core could not find out.
 - A call carries a leave token and a session: the leave token alone decides, as a token does.
 - A leave that allows more than reading, should the platform come to give one: it opens no more
@@ -161,10 +161,12 @@ step once, in order, then the outcome.
 
 - **FR-008**: The core MUST decide whether the person a leave token names is a builder by asking
   the identity provider, and admit the call only when they hold the builder role.
-- **FR-009**: The core MAY remember an answer, and MUST NOT use one older than five minutes: a
-  withdrawn builder role is refused, and a granted one admitted, within five minutes.
-- **FR-010**: When the core cannot find out, and holds no answer young enough, it MUST refuse,
-  and say that it could not find out, in words distinct from "is not a builder".
+- **FR-009**: The core MAY remember an answer, and MUST NOT use one older than one minute: on a
+  new call a withdrawn builder role is refused, and a granted one admitted, within a minute. A
+  stream already open is not ended early; it ends with its leave token (FR-018).
+- **FR-010**: When the core cannot find out, and holds no answer young enough, it MUST refuse
+  until the identity provider answers, and say that it could not find out, in words distinct
+  from "is not a builder". It MUST NOT fall back on an older answer.
 - **FR-011**: An instance that has not been given the means to ask the identity provider about
   roles MUST admit no leave, and MUST say so to its operator when it starts; everything else
   works as before.
@@ -212,8 +214,9 @@ step once, in order, then the outcome.
 - **SC-001**: A service holding only a builder's leave, and never the builder's sign-in, reads an
   instance and follows a change from confirmation to its outcome.
 - **SC-002**: Under a leave, no call that changes anything succeeds: every one is refused.
-- **SC-003**: A person whose builder role is withdrawn is refused under a standing leave within
-  five minutes of the withdrawal.
+- **SC-003**: A person whose builder role is withdrawn is refused on every new call under a
+  standing leave within one minute of the withdrawal, and receives nothing from an open stream
+  later than six minutes after it.
 - **SC-004**: Over a change that outlasts three leave tokens, a follower that follows again each
   time receives every recorded step exactly once and in order.
 - **SC-005**: Every way of calling the core that was refused before this feature, other than a
@@ -222,13 +225,25 @@ step once, in order, then the outcome.
 - **SC-006**: An operator who lists no acting service, or gives the instance no means to ask
   about roles, has an instance exactly as closed as before.
 
+## Clarifications
+
+### Session 2026-12-27
+
+- Q: Do the proposed glossary terms stand (platform, leave, leave token, acting service)? → A: All
+  four, as written, with their refused synonyms.
+- Q: Does a leave open the instance and the lists of conversations and changes, beyond the five
+  things the smith's note names? → A: Yes: every route that only reads.
+- Q: How long may a withdrawn builder role still be honoured under a leave? → A: A new call is
+  refused within one minute; a stream already open ends with its leave token, so nothing past
+  about six minutes.
+- Q: What does a call under a leave get when the identity provider cannot be reached and the
+  remembered answer has run out? → A: Refused until the identity provider answers; no older
+  answer is used.
+
 ## Assumptions
 
 - **Decided before the design**: this feature is the read-only half of the smith's request; the
   core asks the identity provider who is a builder, and keeps no list of its own.
-- **Every reading route.** The smith's note names a proposal, a change, a conversation, a turn
-  and the stream; the instance and the lists of conversations and changes only read too, and are
-  opened with them.
 - **Listed acting services are an instance's configuration**, as listed actors are: named by
   whoever installs it, with no route to change the list.
 - **The platform proves the sender.** The check that a leave token comes from the service it
