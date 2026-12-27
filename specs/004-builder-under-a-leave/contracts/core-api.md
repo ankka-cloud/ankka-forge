@@ -42,9 +42,10 @@ on a record made earlier), nothing changes: a read records nothing.
 
 ## Refusals
 
-Each is `application/problem+json`. None holds any part of a token or the person's subject.
+Each has the shape every refusal of the core has, `{ "status": 403, "error": "<words>" }`. None
+holds any part of a token or the person's subject.
 
-| Status | `detail` | When |
+| Status | `error` | When |
 |---|---|---|
 | `401` | `authentication required` | a leave token a service sends that is malformed, expired, not the platform's, or names another service (the runtime's words, before the core's own code) |
 | `401` | `the token was refused` | a leave token that arrives through the gateway, whatever its state |

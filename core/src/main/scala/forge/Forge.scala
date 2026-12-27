@@ -5,7 +5,7 @@ import ankka.core.ComponentDescriptor
 import ankka.http.{EndpointClients, HttpEndpoint, HttpServer}
 import ankka.runtime.{Ankka, AnkkaService, ProjectionRuntime, ServiceBuilder, TimerRuntime}
 import ankka.sdk.ComponentClient
-import forge.access.Oidc
+import forge.access.{IdentityProviderDirectory, Oidc}
 import forge.agents.{Builder, Conversation, Judge}
 import forge.api.{AuthEndpoint, ForgeApi, PageEndpoint}
 import forge.application.*
@@ -80,11 +80,13 @@ object Forge:
     def service = running.getOrElse(throw IllegalStateException("the service has not started"))
     val timers = TimerRuntime()
     val models = Forge.models(config)
+    val oidc   = Oidc(config.oidc, config.serviceTls)
     val wiring = Wiring(
       config = config,
       github = GitHubClient(config.github),
       controlPlane = ControlPlaneClient(config.controlPlane, config.project, config.deployToken, config.serviceTls),
-      oidc = Oidc(config.oidc, config.serviceTls),
+      oidc = oidc,
+      builders = IdentityProviderDirectory(oidc, config.builderRole, Clock.systemUTC()),
       application = ServiceClientCalls(() => service.services, config.application, config.provingService),
       template = Template.bundled,
       models = models,

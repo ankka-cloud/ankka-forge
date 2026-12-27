@@ -2,7 +2,7 @@ package forge
 
 import ankka.agent.ModelProvider
 import ankka.sdk.{ComponentClient, TimerScheduler}
-import forge.access.Oidc
+import forge.access.{BuilderDirectory, Oidc}
 import forge.github.GitHub
 import forge.platform.ControlPlane
 import forge.proving.ApplicationCalls
@@ -22,6 +22,7 @@ final class Wiring(
     val github: GitHub,
     val controlPlane: ControlPlane,
     val oidc: Oidc,
+    val builders: BuilderDirectory,
     val application: ApplicationCalls,
     val template: Template,
     val models: Wiring.ModelProviders,

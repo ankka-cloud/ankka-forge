@@ -3,6 +3,7 @@ package forge.platform
 import ankka.core.EntityId
 import ankka.sdk.ComponentClient
 import forge.Wiring
+import forge.access.{OidcFailure, Standing}
 import forge.api.ForgeApi
 import forge.application.{ChangeFlow, ChangeWorkflow, Confirm, Heartbeat, InstanceEntity, ProposalEntity, ProposalState}
 import org.slf4j.LoggerFactory
@@ -33,6 +34,15 @@ object Startup:
       w.controlPlane.setRegistry("ghcr.io", w.config.github.registryUser, w.config.github.registryToken)
     }
     attempt("reading the identity provider's keys")(w.oidc.keysJson(): Unit)
+    // Only where a leave could be served: the page and an actor work without it.
+    if w.config.actingServices.nonEmpty then
+      attempt("asking the identity provider about roles, which every leave needs") {
+        w.builders.answers() match
+          case Standing.NotAllowed =>
+            throw OidcFailure(s"it refused. Turn on service accounts for the client ${w.config.oidc.clientId} and give its service account the role view-users of realm-management")
+          case Standing.Unreachable => throw OidcFailure("it did not answer")
+          case _                    => ()
+      }
     attempt("reaching GitHub")(w.github.repository(): Unit)
     attempt("reaching the control plane")(w.controlPlane.service(w.config.application): Unit)
     attempt("resuming a change that was confirmed and not started") {

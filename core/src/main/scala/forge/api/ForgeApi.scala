@@ -52,19 +52,19 @@ object ApiWire:
   given changeList: JsonValueCodec[Vector[ChangeSummary]] = Wire.make
 
 /**
- * The routes the page and an actor call (contracts/core-api.md). Every one needs a builder, by
- * session or by a listed actor's token, decided in the handler (`Callers`); a `POST` on a session
- * needs its CSRF value. Confirming a proposal is the only route that causes anything outside the
+ * The routes the page, an actor and an acting service call (contracts/core-api.md). Every one needs
+ * a builder, by session, by a listed actor's token or, to read alone, by a leave given to a listed
+ * acting service, decided in the handler (`Callers`); a `POST` on a session needs its CSRF value. Confirming a proposal is the only route that causes anything outside the
  * core to change (FR-014).
  */
 final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
   import ApiWire.given
 
-  val acl: Acl = CoreAccess.acl
+  val acl: Acl = CoreAccess.api
 
   private def w        = Wiring.current
   private def client   = clients.componentClient
-  private def callers  = Callers(new Sessions(client, w.oidc, w.config, w.clock), w.oidc, w.config)
+  private def callers  = Callers(new Sessions(client, w.oidc, w.config, w.clock), w.oidc, w.builders, w.config)
   private def reader() = callers.builder(request)
   private def writer() = callers.builder(request, changing = true)
   private def now      = w.clock.instant()
