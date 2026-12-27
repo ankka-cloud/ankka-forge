@@ -193,8 +193,9 @@ name (21 of 21); the checker, `0 findings`; the documentation build and check, n
 template's lint and tests, and the Builder's examples.
 
 Against a real Keycloak 26.7.4, before the code was written: the admin routes, the role
-`view-users`, a role held through a group, a disabled person, an unknown subject. The code itself
-has run only against the test identity provider, which answers as that Keycloak did.
+`view-users`, a role held through a group, a disabled person, an unknown subject. After
+the review, `BuilderDirectory` itself was run against the same release, at the root and under
+`/auth`, with and without `view-users`: every person was judged rightly.
 
 Not verified: the platform's comparison of the sender's certificate with the service a leave token
 names (the test kit names the sender by a header); a leave whose giver is not a member of the
