@@ -7,14 +7,15 @@ Read with [spec 003's contract](../../003-acting-for-a-person/contracts/configur
 | Name | Default | Meaning |
 |---|---|---|
 | `FORGE_ACTING_SERVICES` | unset | The acting services this instance admits under a leave: `project/service`, separated by commas. Unset or empty: none, and no leave opens the core |
-| `FORGE_IDP_ADMIN_URL` | derived | Where the identity provider answers questions about people. Default: `FORGE_ISSUER` with `/realms/` replaced by `/admin/realms/` |
 
 - Each part of an entry matches `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`; spaces around an entry are
   ignored. An entry without exactly one slash is refused.
 - `FORGE_ACTORS` is unchanged, and an entry there cannot hold a slash: the two lists never name
   the same thing.
 - A bad value stops the core at start, named with every other configuration problem.
-- Neither is a secret. `deploy/service.json` sets neither.
+- Not a secret. `deploy/service.json` does not set it.
+- The core asks about roles where it already reaches the identity provider: under
+  `FORGE_OIDC_BACKCHANNEL`, at `/admin/realms/<realm>`, trusting the same authority.
 - The core must run on ankka 0.23.0 or later.
 
 ## What the identity provider must allow

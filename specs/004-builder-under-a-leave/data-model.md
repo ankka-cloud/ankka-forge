@@ -36,4 +36,3 @@ expires; never stored, logged or given to a component.
 | Field | From | Default |
 |---|---|---|
 | `actingServices: Set[ActingServiceName]` | `FORGE_ACTING_SERVICES` | empty |
-| `oidc.adminUrl: String` | `FORGE_IDP_ADMIN_URL` | derived from `FORGE_ISSUER` |

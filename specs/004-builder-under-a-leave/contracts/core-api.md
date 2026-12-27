@@ -46,7 +46,9 @@ Each is `application/problem+json`. None holds any part of a token or the person
 
 | Status | `detail` | When |
 |---|---|---|
-| `401` | `the token was refused` | a leave token that is malformed, expired, not the platform's, sent by another service, or sent through the gateway |
+| `401` | `authentication required` | a leave token a service sends that is malformed, expired, not the platform's, or names another service (the runtime's words, before the core's own code) |
+| `401` | `the token was refused` | a leave token that arrives through the gateway, whatever its state |
+| `401` | `the token has expired` | following a change with a leave token in the minute of clock allowance after it expired |
 | `403` | `the leave is read only` | any route that is not a `GET` (the runtime's words) |
 | `403` | `this service does not know what a leave that allows '<x>' allows` | a leave that allows anything but `read` (the runtime's words) |
 | `403` | `this instance does not admit the acting service <project>/<service>` | not listed, or none listed |

@@ -9,8 +9,8 @@
 The core's API admits a third kind of caller: a listed acting service carrying a leave token of
 a person the identity provider says is a builder. It opens every route that only reads, the
 stream included, and nothing that changes anything. The two ways in that exist stay as they are.
-The core stays one Scala ankka service; the application, its template and the Builder are
-untouched.
+The core stays one Scala ankka service. The application's template and the Builder's guidance
+move to ankka 0.23.0 with it, as `core/build.sbt` asks, and change in nothing else.
 
 The approach, from [research.md](research.md):
 
@@ -94,8 +94,9 @@ specs/004-builder-under-a-leave/
 
 ```text
 core/build.sbt                        # ankkaVersion 0.23.0
+application-template/, tools/, .github/workflows/docs.yml, core/src/main/resources/guidance/  # 0.23.0
 core/src/main/scala/forge/
-├── Config.scala                      # actingServices: Set[ActingServiceName], idpAdminUrl
+├── Config.scala                      # actingServices: Set[ActingServiceName]
 ├── access/
 │   ├── Callers.scala                 # a request with a verified leave is decided by it
 │   ├── BuilderDirectory.scala        # new: asks the identity provider, remembers 60 seconds

@@ -60,12 +60,13 @@ at `v0.2.0`, on 2026-12-27.
 ## R5. The identity provider is asked through Keycloak's admin API, as the core's own client
 
 - **Decision**: the core takes a token for itself with the client-credentials grant
-  (`FORGE_OIDC_CLIENT`, `FORGE_OIDC_SECRET`, the token endpoint from discovery), kept until 30
+  (`FORGE_OIDC_CLIENT`, `FORGE_OIDC_CLIENT_SECRET`, the token endpoint `Oidc` already uses), kept until 30
   seconds before it expires, and asks:
   - `GET {admin}/users/{subject}`: `404` is "not known"; `enabled: false` is "not a builder";
   - `GET {admin}/users/{subject}/role-mappings/realm/composite`: the person's effective realm
     roles; the builder role among them is "a builder".
-  `{admin}` is `FORGE_IDP_ADMIN_URL`, or the issuer with `/realms/` replaced by `/admin/realms/`.
+  `{admin}` is `FORGE_OIDC_BACKCHANNEL` with `/admin` before the realm's path, asked with the
+  forwarded headers and the trust `Oidc` already uses; the subject is URL-encoded.
 - **Rationale**: decided by the person: the identity provider stays the one place a builder is
   made, and the core's own client holds the standing (no new secret). Composite mappings, since a
   role may come through a group or another role, as it does in the person's own token. `enabled`
@@ -105,7 +106,8 @@ at `v0.2.0`, on 2026-12-27.
 ## R8. Every scenario is a test named for it
 
 - **Decision**: `LeaveAccessSuite` for `leave-access.feature`, and four tests added to
-  `ChangeStreamSuite`. The test kit signs real leave tokens (`testKit.leaves`), and
+  `ChangeStreamSuite`. The fixture signs leave tokens with a key the runtime is told to trust
+  (`ankka.machines.*`), so that it can make faulty ones, and
   `testKit.asCaller(Caller.Service(...))` says which service sent a request.
 - **What a test here cannot prove**: that the platform compares a certificate. The two scenarios
   about the sender are tested as the core sees them: a request from another service, or from the
@@ -124,7 +126,7 @@ at `v0.2.0`, on 2026-12-27.
 
 - `docs/reference/core-api.md`: the third way in, its refusals, and what it opens.
 - `docs/build/follow-a-change.md`: following a change over several leave tokens.
-- `docs/reference/configuration.md`: `FORGE_ACTING_SERVICES`, `FORGE_IDP_ADMIN_URL`.
+- `docs/reference/configuration.md`: `FORGE_ACTING_SERVICES`.
 - `docs/concepts/roles-and-access.md`: an acting service beside an actor; a withdrawn role under
   a leave.
 - `docs/deploy/identity-provider.md` and `deploy/identity-provider.md`: the hand step.
@@ -138,14 +140,40 @@ at `v0.2.0`, on 2026-12-27.
   member can give the smith a leave that reaches an instance is one of the questions the smith
   put to ankka. Nothing in the core can change the answer.
 
+## Checked against a real Keycloak
+
+26.7.4, the version ankka installs, set up as `deploy/identity-provider.md` says (2026-12-27):
+without `view-users` both admin routes answer 403; with it they answer, with no mapper added to
+the client. A role held through a group is in the composite list. A disabled person keeps their
+roles and reads `enabled: false`. An unknown subject is 404.
+
+## Analysis
+
+The design first recorded "analyze reported nothing above LOW" with no analysis report behind it.
+That was wrong. The analysis was run at the start of the build and found:
+
+- **I1 HIGH**, the template and guidance left on 0.22.0 against `core/build.sbt`'s rule. The
+  person chose to upgrade all of them together.
+- **I2 HIGH**, the admin address derived from the public issuer. The person chose the in-cluster
+  address, and `FORGE_IDP_ADMIN_URL` was dropped.
+- **I3 HIGH**, the contract gave the core's words for refusals the runtime makes first. The
+  person chose to state the runtime's words.
+- **U1 MEDIUM**, the test kit's desk cannot make a faulty leave token, nor one that allows more
+  than reading. The fixture signs its own (T003); R8's `testKit.leaves` is not used.
+- **I4 LOW**, a wrong variable name. Fixed.
+
+A second round, on the corrected files, found nothing above LOW: every requirement and buildable
+success criterion maps to a task (FR-001 to FR-007 and FR-013 to FR-017 in T004 to T008; FR-008 to
+FR-012 in T009 to T012; FR-018 in T013; FR-019 in T006 and T009). LOW: few tasks cite those
+numbers.
+
 ## Design finished
 
-2026-12-27: analyze reported nothing above LOW.
+2026-12-27: analyze reported nothing above LOW, in the second round above.
 
-The first round found five MEDIUM findings and three LOW, none changing a decision or a
-scenario, and all were applied: wrong task numbers in T007; no test for a leave that allows more
-than reading (FR-016), for naming the acting service from the leave (FR-017), or for leave tokens
-in logs (FR-019); a person who may no longer sign in was missing from the spec; the start-up
-warning and two file lists disagreed between the plan and the tasks. The second round found two
-LOW: the start-up warning had no test (added to T012), and Keycloak's admin API is exercised
-only against the test identity provider (recorded in T019).
+## Found during implementation
+
+- **An instance that already has an application.** Raising the template changes its protected
+  files, and `docs/contributing/platform-upgrade.md` says what follows: every later change of such
+  an instance fails until the new protected files are committed to its repository by hand. The
+  pull request says so under its risks.
