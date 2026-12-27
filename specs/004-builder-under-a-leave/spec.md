@@ -170,8 +170,10 @@ step once, in order, then the outcome.
 - **FR-011**: An instance that has not been given the means to ask the identity provider about
   roles MUST admit no leave, and MUST say so to its operator when it starts; everything else
   works as before.
-- **FR-012**: What the core holds to ask the identity provider MUST be able to read roles and
-  nothing more, and MUST be kept as the instance's other credentials are.
+- **FR-012**: What the core holds to ask the identity provider MUST be given the narrowest
+  standing the identity provider offers for reading a person's roles, and MUST be kept as the
+  instance's other credentials are. The core MUST use it to read a person's roles and whether
+  they may still sign in, and nothing else.
 
 **What a leave opens**
 
@@ -239,6 +241,9 @@ step once, in order, then the outcome.
 - Q: What does a call under a leave get when the identity provider cannot be reached and the
   remembered answer has run out? → A: Refused until the identity provider answers; no older
   answer is used.
+- Q: Which client holds the standing to read a person's roles? → A: The core's own client, the
+  one it signs people in with; no new secret. The identity provider's narrowest standing for it
+  also reads people's profiles, so FR-012 asks for the narrowest offered.
 
 ## Assumptions
 

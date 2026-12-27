@@ -1,0 +1,138 @@
+# Research: A builder under a leave
+
+Read against ankka `v0.23.0` (`docs/build/acting-for-a-person.md`, `modules/http`) and the core
+at `v0.2.0`, on 2026-12-27.
+
+## R1. ankka 0.23.0 verifies the leave token; the core does not
+
+- **Decision**: raise `ankkaVersion` to `0.23.0` and read `request.leave: Option[VerifiedLeave]`.
+- **Rationale**: the runtime's `LeaveTokens.leaveOf` verifies the platform's signature, audience
+  and expiry, and admits the token only from the service it names (`Caller.Service(project,
+  name)` equal to the token's `act.sub`), by the sender's certificate. A check in the core's own
+  code could not see the certificate. A request through the gateway, or from another service,
+  has `leave == None`.
+- **Alternatives**: verifying the platform's JWKS in `Oidc.scala`: it would admit a leave token
+  some other service was sent, which the smith's note rules out.
+- **Risk**: the first upgrade of ankka in this repository. Its own task, with every suite run
+  before anything else changes.
+
+## R2. One more member in the API's access rule
+
+- **Decision**: `CoreAccess.api = Acl.AnyOf(Vector(CoreAccess.acl, Acl.Authenticate(leaveOnly)))`
+  for `ForgeApi` alone. `leaveOnly` answers `Allow(Principal(subject, ...))` when `request.leave`
+  is present and `Unauthenticated` otherwise. `AuthEndpoint` and `PageEndpoint` keep
+  `CoreAccess.acl`.
+- **Rationale**: an acting service is `Caller.Service`, which today's rule (gateway or this
+  machine) refuses outright. Admitting it through `Acl.Authenticate` is also what makes the
+  runtime apply `ActingRules`: a read-only leave opens a `GET` route (the stream is one) and is
+  refused on any other with "the leave is read only", before a handler runs and whatever the
+  order of the members. A leave that allows anything the runtime has no word for is refused
+  everywhere (FR-016). The organization's refusal of acting for people, and the leave's reach,
+  are held by the same rules.
+- **Alternatives**: admitting `Caller.Service` with `AllowIf` and refusing changing routes in
+  each handler: five places to forget, and no runtime check of what the leave allows.
+- **Consequence**: the words of that refusal are the runtime's, and the contract states them.
+
+## R3. `Callers` decides by the leave alone
+
+- **Decision**: `Callers.builder` looks at `request.leave` first. Present: the leave decides, and
+  neither an `Authorization` header nor a session is read. The order: the acting service is
+  listed (403), the leave's issuer equals `FORGE_ISSUER` (403), the directory says builder (403,
+  or 503 when it could not be asked). The `Caller` is the person, `actor = Some("project/service")`
+  from the leave, `expiresAt` the leave token's.
+- **Rationale**: one decision point, as spec 003 made it. Listing is checked before the identity
+  provider is asked, so an unlisted service costs no call.
+- **A bearer that is a leave token but proved nothing** (another sender, the gateway, expired,
+  malformed) has no `leave`; it falls to the token path, fails the identity provider's
+  verification, and is answered `401 the token was refused`, as any bearer the core does not
+  know.
+
+## R4. `FORGE_ACTING_SERVICES`, apart from `FORGE_ACTORS`
+
+- **Decision**: a second variable, entries `project/service`, each part
+  `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`, separated by commas. Unset: no leave is admitted.
+- **Rationale**: an actor entry cannot hold a slash and an acting service entry must, so the two
+  lists cannot name the same thing (FR-005), and a reader of the configuration sees which is
+  which.
+- **Alternatives**: one list with a prefix (`service:meetings/smith`): one variable, but a
+  mistyped prefix silently becomes an actor's client id.
+
+## R5. The identity provider is asked through Keycloak's admin API, as the core's own client
+
+- **Decision**: the core takes a token for itself with the client-credentials grant
+  (`FORGE_OIDC_CLIENT`, `FORGE_OIDC_SECRET`, the token endpoint from discovery), kept until 30
+  seconds before it expires, and asks:
+  - `GET {admin}/users/{subject}`: `404` is "not known"; `enabled: false` is "not a builder";
+  - `GET {admin}/users/{subject}/role-mappings/realm/composite`: the person's effective realm
+    roles; the builder role among them is "a builder".
+  `{admin}` is `FORGE_IDP_ADMIN_URL`, or the issuer with `/realms/` replaced by `/admin/realms/`.
+- **Rationale**: decided by the person: the identity provider stays the one place a builder is
+  made, and the core's own client holds the standing (no new secret). Composite mappings, since a
+  role may come through a group or another role, as it does in the person's own token. `enabled`
+  must be read: a disabled person keeps their roles and can no longer sign in, and a leave
+  outlives their sign-in.
+- **The hand step**: on the core's client, turn on service accounts and give its service account
+  the `view-users` role of `realm-management`. Keycloak offers nothing narrower that reads
+  another person's role mappings; it also reads profiles, which the core does not ask for
+  (FR-012).
+- **Alternatives**: a second client (declined by the person); the user-info endpoint (needs the
+  person's own token, which is what a leave avoids); token exchange (off by default in Keycloak,
+  and again a token of the person's).
+
+## R6. Remembering, and failing closed
+
+- **Decision**: `BuilderDirectory.isBuilder(subject)` answers `Builder`, `NotBuilder`,
+  `Unreachable` or `NotAllowed`. `Builder` and `NotBuilder` are remembered for each subject for
+  60 seconds on an injected clock. `Unreachable` (no answer, a 5xx, a timeout of 5 seconds) is
+  never remembered and never replaced by an older answer: 503. `NotAllowed` (the identity
+  provider answers the core's client 401 or 403) is remembered for 5 seconds: 403, saying the
+  instance may not ask.
+- **Rationale**: the person's answers: a new call refused within a minute of a withdrawal;
+  refused until the identity provider answers. A stream is not ended early; its token's five
+  minutes bound it.
+- **At start**: when acting services are listed, the core tries the grant once and logs a
+  warning, naming the hand step, if it is refused. It does not stop: the page and actors work
+  without it (FR-011).
+- **Bound on memory**: entries older than 60 seconds are dropped when the map is next written,
+  and the map holds at most 1,000 subjects.
+
+## R7. The stream
+
+- **Decision**: no change to `ChangeStream`. `Caller.expiresAt` is the leave token's expiry, and
+  the stream of spec 003 ends at it. The acting service follows again with `?after=<n>`.
+- **Rationale**: FR-018 is spec 003's FR-019 and FR-022 with another kind of token.
+
+## R8. Every scenario is a test named for it
+
+- **Decision**: `LeaveAccessSuite` for `leave-access.feature`, and four tests added to
+  `ChangeStreamSuite`. The test kit signs real leave tokens (`testKit.leaves`), and
+  `testKit.asCaller(Caller.Service(...))` says which service sent a request.
+- **What a test here cannot prove**: that the platform compares a certificate. The two scenarios
+  about the sender are tested as the core sees them: a request from another service, or from the
+  gateway, carrying a leave token, is refused. The comparison itself is ankka's, tested there.
+- `TestIdentity` gains the grant and the two admin routes, a switch to stop answering, and one
+  to refuse the core's client.
+
+## R9. The leave token in logs and answers
+
+- **Decision**: the core never reads the leave token's text: it reads `request.leave`. Refusals
+  name the acting service (from the leave, at most 127 characters by its pattern) and never the
+  person's subject or any part of a token. The directory logs a failure with the status and no
+  token, neither the person's nor its own.
+
+## R10. Documentation
+
+- `docs/reference/core-api.md`: the third way in, its refusals, and what it opens.
+- `docs/reference/configuration.md`: `FORGE_ACTING_SERVICES`, `FORGE_IDP_ADMIN_URL`.
+- `docs/concepts/roles-and-access.md`: an acting service beside an actor; a withdrawn role under
+  a leave.
+- `docs/deploy/identity-provider.md` and `deploy/identity-provider.md`: the hand step.
+- `docs/reference/glossary.md`: platform, leave, leave token, acting service.
+- `plugin/skills/**/references/**`: regenerated.
+
+## Open with the platform, not decided here
+
+- **An instance in an organization the person is not a member of.** The runtime refuses a leave
+  that names organizations when this service's is not among them. Whether a builder who is no
+  member can give the smith a leave that reaches an instance is one of the questions the smith
+  put to ankka. Nothing in the core can change the answer.
