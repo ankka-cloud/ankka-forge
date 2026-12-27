@@ -189,8 +189,12 @@ trait ForgeFixture extends munit.FunSuite:
   def actorFor(subject: String, azp: String = "smith", expiresIn: Long = 300): Actor =
     Actor(identity.token(subject, expiresIn = expiresIn, azp = Some(azp)))
 
+  /** Every leave token a test called with, admitted or refused. */
+  protected val leaveTokensUsed = java.util.concurrent.ConcurrentLinkedQueue[String]()
+
   /** A service of the installation that calls the core with a leave token, as `from` when that is another. */
   final class ActingService(val token: String, from: Caller) extends Client:
+    leaveTokensUsed.add(token): Unit
 
     /** The credentials of a call: the token, and which workload sent it. */
     def credentials(b: HttpRequest.Builder): HttpRequest.Builder =

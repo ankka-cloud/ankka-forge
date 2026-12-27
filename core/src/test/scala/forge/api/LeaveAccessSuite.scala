@@ -16,7 +16,6 @@ class LeaveAccessSuite extends ChangeScripts:
 
   private lazy val carol  = builder("carol")
   private lazy val logged = Logged()
-  private val sent        = java.util.concurrent.ConcurrentLinkedQueue[String]()
 
   override def beforeAll(): Unit =
     logged: Unit
@@ -32,7 +31,9 @@ class LeaveAccessSuite extends ChangeScripts:
 
   override def afterAll(): Unit =
     try
-      for token <- sent.toArray(Array.empty[String]); line <- logged.lines do
+      val used = leaveTokensUsed.toArray(Array.empty[String])
+      assert(used.nonEmpty)
+      for token <- used; line <- logged.lines do
         assert(!line.contains(token.split('.').last), s"a leave token was logged: ${line.take(80)}")
     finally
       logged.stop()
@@ -42,7 +43,6 @@ class LeaveAccessSuite extends ChangeScripts:
 
   /** A refusal in the contract's words, holding no part of the leave token and not the person's subject. */
   private def refused(by: ActingService, r: HttpResponse[String], status: Int, words: String, person: String = "carol"): Unit =
-    sent.add(by.token): Unit
     assertEquals(r.statusCode(), status, r.body())
     assertEquals(error(r), Some(words))
     for part <- by.token.split('.') if part.length > 8 do assert(!r.body().contains(part), "the refusal repeats the leave token")

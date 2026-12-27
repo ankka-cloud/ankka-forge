@@ -262,6 +262,7 @@ class ChangeStreamSuite extends ChangeScripts:
     val c = Recorded()
     identity.roles("ivy") = Set("forge-builder")
     val f = follow(c.id)(underLeave("ivy", expiresIn = 2).credentials)
+    assertEquals(f.status, 200)
     identity.roles("ivy") = Set.empty
     until("the leave token's end")(f.ended)
     answersClock.pass(60)
