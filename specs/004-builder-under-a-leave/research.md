@@ -91,7 +91,7 @@ at `v0.2.0`, on 2026-12-27.
   refused until the identity provider answers. A stream is not ended early; its token's five
   minutes bound it.
 - **At start**: when acting services are listed, the core tries the grant once and logs a
-  warning, naming the hand step, if it is refused. It does not stop: the page and actors work
+  warning, naming the hand step, if it is refused or the identity provider cannot be reached. It does not stop: the page and actors work
   without it (FR-011).
 - **Bound on memory**: entries older than 60 seconds are dropped when the map is next written,
   and the map holds at most 1,000 subjects.
@@ -123,6 +123,7 @@ at `v0.2.0`, on 2026-12-27.
 ## R10. Documentation
 
 - `docs/reference/core-api.md`: the third way in, its refusals, and what it opens.
+- `docs/build/follow-a-change.md`: following a change over several leave tokens.
 - `docs/reference/configuration.md`: `FORGE_ACTING_SERVICES`, `FORGE_IDP_ADMIN_URL`.
 - `docs/concepts/roles-and-access.md`: an acting service beside an actor; a withdrawn role under
   a leave.
@@ -136,3 +137,15 @@ at `v0.2.0`, on 2026-12-27.
   that names organizations when this service's is not among them. Whether a builder who is no
   member can give the smith a leave that reaches an instance is one of the questions the smith
   put to ankka. Nothing in the core can change the answer.
+
+## Design finished
+
+2026-12-27: analyze reported nothing above LOW.
+
+The first round found five MEDIUM findings and three LOW, none changing a decision or a
+scenario, and all were applied: wrong task numbers in T007; no test for a leave that allows more
+than reading (FR-016), for naming the acting service from the leave (FR-017), or for leave tokens
+in logs (FR-019); a person who may no longer sign in was missing from the spec; the start-up
+warning and two file lists disagreed between the plan and the tasks. The second round found two
+LOW: the start-up warning had no test (added to T012), and Keycloak's admin API is exercised
+only against the test identity provider (recorded in T019).

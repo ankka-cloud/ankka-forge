@@ -132,8 +132,8 @@ step once, in order, then the outcome.
   and neither opens the other's way in.
 - The instance's own application, or the core itself, sends a leave token: refused unless listed,
   as any service is.
-- The person the leave token names was removed from the identity provider: refused, as a person
-  who is not a builder.
+- The person the leave token names was removed from the identity provider, or may no longer
+  sign in there: refused, as a person who is not a builder, even if they still hold the role.
 
 ## Requirements *(mandatory)*
 
@@ -160,7 +160,8 @@ step once, in order, then the outcome.
 **Who is a builder**
 
 - **FR-008**: The core MUST decide whether the person a leave token names is a builder by asking
-  the identity provider, and admit the call only when they hold the builder role.
+  the identity provider, and admit the call only when they may still sign in there and hold the
+  builder role.
 - **FR-009**: The core MAY remember an answer, and MUST NOT use one older than one minute: on a
   new call a withdrawn builder role is refused, and a granted one admitted, within a minute. A
   stream already open is not ended early; it ends with its leave token (FR-018).
