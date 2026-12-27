@@ -1,7 +1,7 @@
 # Glossary
 
-The words the forge's features use, each in exactly one sense. A term marked has still
-to be settled by `/speckit-clarify`. The forge's established words are defined
+The words the forge's features use, each in exactly one sense. A term marked *Proposed.* has still
+to be settled by `/speckit-clarify`; none is, at present. The forge's established words are defined
 as `docs/reference/glossary.md` defines them for the people who use an instance.
 
 ## The instance

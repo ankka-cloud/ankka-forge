@@ -47,7 +47,7 @@ holds any part of a token or the person's subject.
 
 | Status | `error` | When |
 |---|---|---|
-| `401` | `authentication required` | a leave token a service sends that is malformed, expired, not the platform's, or names another service (the runtime's words, before the core's own code) |
+| `401` | `authentication required` | a service that sends no leave token (`403` before this feature), or one that is malformed, expired, not the platform's, or names another service (the runtime's words, before the core's own code) |
 | `401` | `the token was refused` | a leave token that arrives through the gateway, whatever its state |
 | `401` | `the token has expired` | following a change with a leave token in the minute of clock allowance after it expired |
 | `403` | `the leave is read only` | any route that is not a `GET` (the runtime's words) |

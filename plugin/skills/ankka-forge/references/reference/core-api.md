@@ -1,6 +1,6 @@
 # The core's HTTP API
 
-> Every route the core serves — the page, sign-in, and the JSON routes the page and an actor call for the instance, conversations, proposals and changes, and a change's steps as a stream — with who may call each and what it answers.
+> Every route the core serves — the page, sign-in, and the JSON routes for the instance, conversations, proposals and changes, and a change's steps as a stream — with who may call each and what it answers.
 
 Source: https://forge.ankka.cloud/reference/core-api/
 The core serves its page, sign-in, and the JSON routes under `/api`, all at its own address. Three kinds
@@ -56,7 +56,7 @@ role. The core asks at most once a minute for each person.
 
 | Case | Answer |
 |---|---|
-| Malformed, expired, not the platform's, or sent by another service than it names | `401`, `authentication required` |
+| No leave token, or one that is malformed, expired, not the platform's, or sent by another service than it names | `401`, `authentication required` |
 | Sent through the core's public address | `401`, `the token was refused` |
 | Following a change within a minute after the leave token expired | `401`, `the token has expired` |
 | Any route that is not a `GET` | `403`, `the leave is read only` |
@@ -221,10 +221,10 @@ data:{"outcome":{"result":"done","reason":"…","stageReached":"finishing","last
 | `heartbeat` | After 15 seconds with nothing else sent |
 
 A change just confirmed can be followed at once; `GET /api/changes/{id}` may answer `404` for the moment
-before its record begins. The `event` and `data` lines of one event may come in either order. The stream ends after the outcome,
-when the token or leave token that opened it expires, or after an hour on a session. A reader whose stream ended with no
-outcome opens another with `after` set to the last step it has: no step is missed or repeated, and the
-latest stage may be.
+before its record begins. The `event` and `data` lines of one event may come in either order. The stream
+ends after the outcome, when the token or leave token that opened it expires, or after an hour on a
+session. A reader whose stream ended with no outcome opens another with `after` set to the last step it
+has: no step is missed or repeated, and the latest stage may be.
 
 ## Shapes and errors
 

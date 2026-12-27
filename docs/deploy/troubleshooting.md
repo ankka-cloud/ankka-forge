@@ -29,6 +29,8 @@ that was not answered names its limit. Then the core's log, by logger name
 | `403` from everything after signing in | The person does not hold `forge-builder`, or the role mapper is missing so tokens carry no roles. |
 | Redirect URI error at the identity provider | The client's redirect URI is not exactly `<FORGE_PUBLIC_URL>/auth/callback`. |
 | A role was withdrawn and still works | It is honoured until the person's current token expires, within five minutes. |
+| `403` from `/api` under a leave: `this instance does not admit the acting service` | The service is not in `FORGE_ACTING_SERVICES`, as `<project>/<service>`. |
+| `503` from `/api` under a leave: `the identity provider could not be asked` | The identity provider did not answer at `FORGE_OIDC_BACKCHANNEL`; the core's log says how. A leave is refused until it does. |
 | `403` from `/api` under a leave: `this instance admits no leave` | The core may not ask the identity provider about roles ([Set up the identity provider](identity-provider.md#6-an-acting-service-if-there-is-one)). |
 
 ## A turn is not answered

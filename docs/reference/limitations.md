@@ -61,7 +61,7 @@ related: [concepts/core-and-application.md, concepts/asking.md, deploy/troublesh
 | Limit | Value |
 |---|---|
 | Records a finding operation returns | At most 1,000; an answer resting on a full listing says so |
-| A withdrawn role is honoured for | Up to five minutes, the life of a token; under a leave, one minute for a new call and five for an open stream |
+| A withdrawn role is honoured for | Up to five minutes, the life of a token; under a leave, one minute for a new call and about six for a change's stream |
 | A change | 12 attempts, 15 million tokens, 45 minutes, by default |
 | A turn | 30 tool calls, 600 seconds, by default; at most 870 seconds |
 | `eventually` on a check step | 20 seconds |

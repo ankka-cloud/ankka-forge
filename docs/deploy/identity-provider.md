@@ -103,6 +103,7 @@ descriptor again.
 People's browsers and tokens use the public issuer, `FORGE_ISSUER`
 (`https://auth.<base domain>/realms/ankka`). The core itself reaches Keycloak inside the cluster, at
 `FORGE_OIDC_BACKCHANNEL` (by default `https://ankka-keycloak-service.ankka-auth.svc:8443`), to exchange
-codes, read the keys and, for a leave, ask about a person's roles. It names the same address in the descriptors it applies to the application, so
-that the platform beside the application fetches the realm's public keys there too, trusting the
-installation's service authority, and follows a change of keys by itself.
+codes, read the keys and, for a leave, ask about a person's roles. It names the same address in the
+descriptors it applies to the application, so that the platform beside the application fetches the
+realm's public keys there too, trusting the installation's service authority, and follows a change of
+keys by itself.

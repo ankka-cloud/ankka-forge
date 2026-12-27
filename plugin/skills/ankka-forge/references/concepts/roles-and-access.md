@@ -147,6 +147,6 @@ deliberately written to defeat it from inside the same process.
 
 A role withdrawn in the identity provider stops being honoured when the person's current token
 expires, within five minutes: the life of one access token. Under a leave, a new call is refused within a
-minute of the withdrawal; a change's stream already open lasts until its leave token expires, at most five
-minutes from when the token was issued. When the identity provider changes its
+minute of the withdrawal; a change's stream lasts until its leave token expires, so nothing is honoured past
+about six minutes. When the identity provider changes its
 keys, the platform beside the application fetches the new ones the first time a token needs them.
