@@ -1,11 +1,11 @@
 package forge.fakes
 
 import ankka.agent.{AgentRuntime, TestModelProvider}
-import ankka.http.HttpServer
+import ankka.http.{Caller, HttpServer}
 import ankka.runtime.{ProjectionRuntime, TimerRuntime}
 import ankka.testkit.AnkkaTestKit
 import forge.*
-import forge.access.Oidc
+import forge.access.{IdentityProviderDirectory, Oidc}
 import forge.template.Template
 
 import java.net.{ServerSocket, URI}
@@ -23,6 +23,9 @@ trait ForgeFixture extends munit.FunSuite:
 
   protected val model                   = TestModelProvider()
   protected lazy val identity           = TestIdentity()
+  protected lazy val platform           = TestPlatform()
+  /** The clock an answer about a person ages by. */
+  protected val answersClock            = Moving()
   protected lazy val github             = FakeGitHub()
   protected lazy val controlPlane       = FakeControlPlane()
   protected lazy val application        = FakeApplication(controlPlane, "application", "application-proving-1")
@@ -60,7 +63,8 @@ trait ForgeFixture extends munit.FunSuite:
     waitRollout = 1.minute,
     serviceTls = None,
     coreService = "forge",
-    actors = Set("smith")
+    actors = Set("smith"),
+    actingServices = Set(ActingServiceName("meetings", "smith"))
   )
 
   protected def pace: Wiring.Pace = Wiring.Pace(
@@ -74,19 +78,24 @@ trait ForgeFixture extends munit.FunSuite:
   )
 
   /** Runs `body` with the core configured to admit `actors`: the routes read the configuration per call. */
-  protected def admitting[A](actors: Set[String])(body: => A): A =
-    Wiring.set(wiring(config.copy(actors = actors)))
+  protected def admitting[A](actors: Set[String])(body: => A): A = configured(config.copy(actors = actors))(body)
+
+  /** Runs `body` with the core configured otherwise, and nothing remembered about anyone. */
+  protected def configured[A](as: Config)(body: => A): A =
+    Wiring.set(wiring(as))
     try body
     finally Wiring.set(wiring(config))
 
   private val timers = TimerRuntime(pollInterval = 200.millis)
 
   private def wiring(config: Config): Wiring =
+    val oidc = Oidc(config.oidc, None)
     Wiring(
       config = config,
       github = github,
       controlPlane = controlPlane,
-      oidc = Oidc(config.oidc, None),
+      oidc = oidc,
+      builders = IdentityProviderDirectory(oidc, config.builderRole, answersClock),
       application = application,
       template = template,
       models = Wiring.ModelProviders(model, model, model),
@@ -102,13 +111,15 @@ trait ForgeFixture extends munit.FunSuite:
     val agents = AgentRuntime.withDefaultModel(model, modelTimeout = 30.seconds)
     kit = AnkkaTestKit.start(
       Forge.components ++ Forge.wiredComponents ++ agents.descriptors,
-      Seq(ProjectionRuntime(), timers, agents, server)
+      Seq(ProjectionRuntime(), timers, agents, server),
+      settings = platform.settings
     )
     baseUrl = s"http://127.0.0.1:$port"
 
   override def afterAll(): Unit =
     if kit != null then kit.stop()
     identity.stop()
+    platform.stop()
 
   override def beforeEach(context: BeforeEach): Unit = model.reset()
 
@@ -177,6 +188,34 @@ trait ForgeFixture extends munit.FunSuite:
   /** An actor carrying a token of `subject` that names `azp`. */
   def actorFor(subject: String, azp: String = "smith", expiresIn: Long = 300): Actor =
     Actor(identity.token(subject, expiresIn = expiresIn, azp = Some(azp)))
+
+  /** Every leave token a test called with, admitted or refused. */
+  protected val leaveTokensUsed = java.util.concurrent.ConcurrentLinkedQueue[String]()
+
+  /** A service of the installation that calls the core with a leave token, as `from` when that is another. */
+  final class ActingService(val token: String, from: Caller) extends Client:
+    leaveTokensUsed.add(token): Unit
+
+    /** The credentials of a call: the token, and which workload sent it. */
+    def credentials(b: HttpRequest.Builder): HttpRequest.Builder =
+      val (name, value) = kit.asCaller(from)
+      b.header("Authorization", s"Bearer $token").header(name, value)
+
+    def send(method: String, path: String, body: Option[String] = None, headers: Map[String, String] = Map.empty): HttpResponse[String] =
+      val b = credentials(HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(60)))
+      headers.foreach(b.header(_, _))
+      body.foreach(_ => b.header("Content-Type", "application/json"))
+      http.send(b.method(method, body.fold(HttpRequest.BodyPublishers.noBody())(HttpRequest.BodyPublishers.ofString)).build(), HttpResponse.BodyHandlers.ofString())
+
+    def get(path: String): HttpResponse[String]                     = send("GET", path)
+    def post(path: String, body: String = ""): HttpResponse[String] = send("POST", path, Option(body).filter(_.nonEmpty))
+
+  val TheSmith: Caller.Service  = Caller.Service("meetings", "smith")
+  val TheScribe: Caller.Service = Caller.Service("meetings", "scribe")
+
+  /** `service` with a leave token of `person`'s, fresh from the platform. */
+  def underLeave(person: String, service: Caller.Service = TheSmith, expiresIn: Long = 300): ActingService =
+    ActingService(platform.leaveToken(person, service, identity.issuer, expiresIn), service)
 
   /** One person's browser: keeps the session cookie and the CSRF value. */
   final class Browser extends Client:

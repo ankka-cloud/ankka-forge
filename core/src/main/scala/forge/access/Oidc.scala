@@ -19,6 +19,7 @@ import java.security.{KeyStore, MessageDigest, SecureRandom}
 import java.security.cert.CertificateFactory
 import java.time.{Clock, Duration, Instant}
 import java.util.Base64
+import java.util.concurrent.{ExecutionException, TimeUnit, TimeoutException}
 import javax.net.ssl.{SSLContext, TrustManagerFactory}
 import scala.jdk.CollectionConverters.*
 
@@ -174,23 +175,48 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
   )
   private given JsonValueCodec[TokenResponse] = Codecs.make
 
-  private def tokenRequest(form: (String, String)*): Tokens =
+  // ── asking about people ───────────────────────────────────────────────────
+
+  // `/admin` goes before the realm, after any path the identity provider itself is served under.
+  private val admin =
+    val at = realmPath.lastIndexOf("/realms/").max(0)
+    s"${config.backchannel.stripSuffix("/")}${realmPath.take(at)}/admin${realmPath.drop(at)}"
+
+  /** A token for the core itself, by its own client's service account. */
+  def ownToken(): Tokens = tokenRequest(Oidc.AskWithin, "grant_type" -> "client_credentials")
+
+  /** What the identity provider's admin API answers at `path` in this realm: the status and the body. */
+  def ask(path: String, own: Tokens): (Int, String) =
+    val request = forwarded(
+      HttpRequest.newBuilder(URI.create(s"$admin$path")).header("Accept", "application/json").header("Authorization", s"Bearer ${own.accessToken}")
+    ).GET().build()
+    val response = send(request, Oidc.AskWithin)
+    response.statusCode() -> response.body()
+
+  /** Sends, and gives up when the whole answer has not come `within`: a request's own timeout ends with its headers. */
+  private def send(request: HttpRequest, within: Duration): HttpResponse[String] =
+    val answer = http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+    try answer.get(within.toMillis, TimeUnit.MILLISECONDS)
+    catch
+      case failure: (ExecutionException | TimeoutException) =>
+        answer.cancel(true): Unit
+        val why = Option(failure.getCause).getOrElse(failure).getClass.getSimpleName
+        throw OidcFailure(s"could not reach the identity provider ($why)", outage = true)
+
+  private def tokenRequest(form: (String, String)*): Tokens = tokenRequest(Duration.ofSeconds(15), form*)
+
+  private def tokenRequest(within: Duration, form: (String, String)*): Tokens =
     val all = form ++ Seq("client_id" -> config.clientId, "client_secret" -> config.clientSecret)
     val request = forwarded(
       HttpRequest
         .newBuilder(URI.create(s"$backchannel/token"))
-        .timeout(Duration.ofSeconds(15))
         .header("Content-Type", "application/x-www-form-urlencoded")
         .header("Accept", "application/json")
     ).POST(HttpRequest.BodyPublishers.ofString(Oidc.query(all*))).build()
-    val response =
-      try http.send(request, HttpResponse.BodyHandlers.ofString())
-      catch
-        case failure: java.io.IOException =>
-          throw OidcFailure(s"could not reach the identity provider (${failure.getClass.getSimpleName})")
+    val response = send(request, within)
     if response.statusCode() != 200 then
       // The body is Keycloak's error, such as invalid_grant; it carries no credential.
-      throw OidcFailure(s"the identity provider refused the request (${response.statusCode()}): ${response.body().take(200)}")
+      throw OidcFailure(s"the identity provider refused the request (${response.statusCode()}): ${response.body().take(200)}", outage = response.statusCode() >= 500)
     val t = readFromString[TokenResponse](response.body())
     Tokens(t.access_token, t.refresh_token, t.id_token, clock.instant().plusSeconds(t.expires_in))
 
@@ -212,6 +238,9 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
 object Oidc:
   /** How long a failed fetch of the keys is remembered before the provider is asked again. */
   val RetryKeysAfter: Duration = Duration.ofSeconds(5)
+
+  /** How long one question about a person may take. */
+  val AskWithin: Duration = Duration.ofSeconds(5)
 
   private final case class Remembered(failure: OidcFailure) extends scala.util.control.ControlThrowable
 

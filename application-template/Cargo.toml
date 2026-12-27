@@ -20,14 +20,14 @@ path = "src/main.rs"
 members = ["forge"]
 
 [dependencies]
-ankka = { version = "0.22.0" }
+ankka = { version = "0.23.0" }
 # The forge's fixed parts: the access check, the route builder, topic names and the guard.
 forge = { path = "forge" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
-ankka = { version = "0.22.0", features = ["testkit"] }
+ankka = { version = "0.23.0", features = ["testkit"] }
 forge = { path = "forge", features = ["testkit"] }
 
 [features]

@@ -10,6 +10,10 @@ alterable by the agent. Decides whether a version can run.
 **Access check**: The fixed part of the application, in the protected `forge` crate, that decides who may call it
 and tells the rest of it who is calling. Supplied with the template; the agent cannot change it.
 
+**Acting service**: A service of the installation that reads the core for a builder under a leave the
+builder gave it, named by its project and its name. Not an actor: it never holds the builder's own token.
+An instance admits only the acting services its operator lists.
+
 **Actor**: A program that calls the core for a builder who is present, with that builder's token, which
 names it. Never a builder and holds no role. An instance admits only the actors its operator lists.
 
@@ -36,10 +40,16 @@ The agent cannot change it.
 **Epoch**: The number in the proving copy's name, `FORGE_PROVING_EPOCH`. A new epoch is a new, empty
 proving copy.
 
-**Follower**: Whoever holds a change's stream open: a builder, or an actor.
+**Follower**: Whoever holds a change's stream open: a builder, an actor, or an acting service.
 
 **Instance**: One installation of the forge: a core, the application it has built, its proving copy and
 its repository.
+
+**Leave**: What a person gives one acting service, at the platform, so that it may read as them for a
+while. It opens nothing that changes anything, and the person can end it.
+
+**Leave token**: What the platform issues to an acting service under a leave. Names the person and the
+service, carries no roles, and lasts five minutes. Good only when sent by the service it names.
 
 **Operation**: One thing the application offers, as an HTTP route, with whether it reads or changes and
 whether code or an agent answers it.
@@ -64,6 +74,9 @@ reads one back.
 
 **Running application**: The version people use, as the service `application` by default. `main` in the
 repository is always its source.
+
+**Platform**: The ankka installation an instance and the services beside it run on. It gives leaves and
+issues leave tokens.
 
 **Reference**: The text an actor gives with an act, naming the words the person acted with, such as an
 utterance in a meeting. Kept beside the person and the actor, and not interpreted.

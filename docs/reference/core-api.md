@@ -1,15 +1,16 @@
 ---
 title: The core's HTTP API
-description: Every route the core serves — the page, sign-in, and the JSON routes the page and an actor call for the instance, conversations, proposals and changes, and a change's steps as a stream — with who may call each and what it answers.
+description: Every route the core serves — the page, sign-in, and the JSON routes for the instance, conversations, proposals and changes, and a change's steps as a stream — with who may call each and what it answers.
 kind: reference
 related: [concepts/roles-and-access.md, build/follow-a-change.md, reference/purpose.md]
 ---
 
 # The core's HTTP API
 
-The core serves its page, sign-in, and the JSON routes under `/api`, all at its own address. Two kinds
-of client call those routes: the page, with a signed-in session, and an **actor**, a program that calls
-for a builder with that builder's token.
+The core serves its page, sign-in, and the JSON routes under `/api`, all at its own address. Three kinds
+of client call those routes: the page, with a signed-in session; an **actor**, a program that calls for a
+builder with that builder's token; and an **acting service**, a service of the same ankka installation
+that reads for a builder under a **leave** the builder gave it.
 
 ## Who may call what
 
@@ -17,7 +18,7 @@ for a builder with that builder's token.
 |---|---|
 | `GET /`, `GET /assets/{file}`, `GET /auth/sign-in`, `GET /auth/callback`, `POST /auth/sign-out` | Nothing |
 | `GET /auth/me`, `GET /auth/token` | A session |
-| `/api/*` | A session whose person holds the builder role, or a bearer token of such a person issued to a listed actor |
+| `/api/*` | A session whose person holds the builder role, or a bearer token of such a person issued to a listed actor. A `GET` also: a leave such a person gave a listed acting service |
 
 - No session on `/api/*`: `401`. A session without the builder role: `403`. The page turns `401` into a
   redirect to sign in.
@@ -44,6 +45,33 @@ opens is the person's: their conversations, and no other builder's.
 | The person does not hold the builder role | `403`, `you do not have the builder role` |
 
 The core keeps no token it is called with. `/auth/*` takes none.
+
+### Under a leave
+
+An acting service sends the leave token the platform gave it as `Authorization: Bearer`, straight to the
+core by its service name, never through the core's public address. The platform checks the token and that
+the service it names is the one calling, before the core's own code runs. Nothing else on such a call is
+read. It opens every `GET` under `/api`, as the person who gave the leave: their conversations, and no
+other builder's. It opens no `POST`, and neither `/auth/*` nor the page.
+
+The core admits it when the service is in `FORGE_ACTING_SERVICES`, the leave was given by a person of the
+instance's own identity provider, and that provider says the person may sign in and holds the builder
+role. The core asks at most once a minute for each person.
+
+| Case | Answer |
+|---|---|
+| No leave token, or one that is malformed, expired, not the platform's, or sent by another service than it names | `401`, `authentication required` |
+| Sent through the core's public address | `401`, `the token was refused` |
+| Following a change within a minute after the leave token expired | `401`, `the token has expired` |
+| Any route that is not a `GET` | `403`, `the leave is read only` |
+| The leave allows something other than reading | `403`, `this service does not know what a leave that allows '<x>' allows` |
+| The service is not in `FORGE_ACTING_SERVICES` | `403`, `this instance does not admit the acting service <project>/<service>` |
+| The person belongs to another identity provider | `403`, `the leave was given by a person this instance's identity provider does not know` |
+| The person is unknown, disabled, or without the builder role | `403`, `the person does not have the builder role` |
+| The core may not ask about roles ([the hand step](../deploy/identity-provider.md#6-an-acting-service-if-there-is-one)) | `403`, `this instance admits no leave: it may not ask its identity provider about roles` |
+| The identity provider did not answer | `503`, `the identity provider could not be asked` |
+
+The platform may refuse with a `403` of its own when an organization does not allow acting for people.
 
 ### The reference
 
@@ -197,10 +225,10 @@ data:{"outcome":{"result":"done","reason":"…","stageReached":"finishing","last
 | `heartbeat` | After 15 seconds with nothing else sent |
 
 A change just confirmed can be followed at once; `GET /api/changes/{id}` may answer `404` for the moment
-before its record begins. The `event` and `data` lines of one event may come in either order. The stream ends after the outcome,
-when the token that opened it expires, or after an hour on a session. A reader whose stream ended with no
-outcome opens another with `after` set to the last step it has: no step is missed or repeated, and the
-latest stage may be.
+before its record begins. The `event` and `data` lines of one event may come in either order. The stream
+ends after the outcome, when the token or leave token that opened it expires, or after an hour on a
+session. A reader whose stream ended with no outcome opens another with `after` set to the last step it
+has: no step is missed or repeated, and the latest stage may be.
 
 ## Shapes and errors
 

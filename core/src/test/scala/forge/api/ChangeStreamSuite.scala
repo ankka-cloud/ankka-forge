@@ -205,3 +205,66 @@ class ChangeStreamSuite extends ChangeScripts:
     assertEquals(second.outcome, Some("done"))
     assertEquals((first.stages ++ second.stages).distinct, c.stages.map(_.stage).distinct)
   }
+
+  // ── under a leave (spec 004, User Story 3) ────────────────────────────────
+
+  private def byLeave(id: String, after: Option[Int] = None, expiresIn: Long = 300): Follower =
+    carol: Unit
+    follow(id, after)(underLeave("carol", expiresIn = expiresIn).credentials)
+
+  test("an acting service follows a change under a leave") {
+    val c = Recorded()
+    val f = byLeave(c.id)
+    assertEquals(f.status, 200)
+    c.step(): Unit
+    until("the step")(f.steps == Vector(1))
+    f.close()
+  }
+
+  test("a stream opened under a leave ends when its leave token expires") {
+    val c = Recorded()
+    val f = byLeave(c.id, expiresIn = 3)
+    until("the stream is open")(f.events.nonEmpty)
+    assert(!f.ended)
+    eventually("the stream ends with its leave token", 5.seconds)(Option.when(f.ended)(()))
+    assertEquals(f.outcome, None)
+  }
+
+  test("an acting service follows a change to its outcome over several leave tokens") {
+    val c    = Recorded()
+    var had  = Vector.empty[Int]
+    // Three tokens run out while the change goes on; steps are recorded while followed and between.
+    for _ <- 1 to 3 do
+      val f = byLeave(c.id, after = had.lastOption, expiresIn = 2)
+      assertEquals(f.status, 200)
+      c.step(): Unit
+      until("the leave token's end")(f.ended)
+      assertEquals(f.outcome, None)
+      had = had ++ f.steps
+      c.step(): Unit
+    val last = byLeave(c.id, after = had.lastOption)
+    c.step(): Unit
+    c.end(Stage.Done)
+    until("the outcome")(last.ended)
+    assertEquals(had ++ last.steps, (1 to 7).toVector)
+    assertEquals(last.outcome, Some("done"))
+  }
+
+  test("an acting service that is not listed does not follow a change") {
+    val c = Recorded()
+    carol: Unit
+    val r = underLeave("carol", TheScribe).get(s"/api/changes/${c.id}/steps")
+    assertEquals(r.statusCode(), 403)
+    assertEquals(json(r.body())("error").flatMap(_.asString), Some("this instance does not admit the acting service meetings/scribe"))
+  }
+
+  test("following again after the builder role is withdrawn is refused") {
+    val c = Recorded()
+    identity.roles("ivy") = Set("forge-builder")
+    val f = follow(c.id)(underLeave("ivy", expiresIn = 2).credentials)
+    assertEquals(f.status, 200)
+    identity.roles("ivy") = Set.empty
+    until("the leave token's end")(f.ended)
+    answersClock.pass(60)
+    assertEquals(underLeave("ivy").get(s"/api/changes/${c.id}/steps").statusCode(), 403)
+  }

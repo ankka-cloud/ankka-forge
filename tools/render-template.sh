@@ -16,8 +16,8 @@ init=false
 if [[ "${1:-}" == "--init" ]]; then init=true; shift; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 ankka="${1:-$root/../ankka}"
-version="${2:-0.22.0}"
-protocol="${PROTOCOL_VERSION:-1.24}"
+version="${2:-0.23.0}"
+protocol="${PROTOCOL_VERSION:-1.25}"
 name="application"
 
 out="$root/target/template-base"

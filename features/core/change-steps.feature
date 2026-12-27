@@ -80,3 +80,37 @@ Feature: Following a change's steps
     When "Carol" reads the change after step 3 at the page
     Then the core answers with step 4
     And the core answers with step 5
+
+  Scenario: an acting service follows a change under a leave
+    Given an instance that lists the acting service "meetings/smith"
+    And a leave "Carol" gave the acting service "meetings/smith"
+    And a leave token under the leave
+    When the acting service "meetings/smith" follows the change with the leave token
+    And the change records a step
+    Then the follower receives the step
+
+  Scenario: a stream opened under a leave ends when its leave token expires
+    Given an instance that lists the acting service "meetings/smith"
+    And a leave "Carol" gave the acting service "meetings/smith"
+    And a follower of the change with a leave token under the leave
+    When the leave token expires
+    Then the stream ends
+
+  Scenario: an acting service follows a change to its outcome over several leave tokens
+    Given an instance that lists the acting service "meetings/smith"
+    And a leave "Carol" gave the acting service "meetings/smith"
+    And a follower of the change with a leave token under the leave
+    And the change has recorded 5 steps
+    And the leave token expires
+    When the acting service "meetings/smith" follows the change after step 5 with a leave token under the leave
+    And the change records step 6
+    And the change ends as "done"
+    Then the follower receives step 6
+    And the follower receives no step before step 6
+    And the follower receives the outcome "done"
+
+  Scenario: an acting service that is not listed does not follow a change
+    Given a leave "Carol" gave the acting service "meetings/scribe"
+    And a leave token under the leave
+    When the acting service "meetings/scribe" follows the change with the leave token
+    Then the core refuses because the instance does not list the acting service "meetings/scribe"

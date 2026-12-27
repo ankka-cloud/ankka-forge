@@ -45,6 +45,27 @@ change, its cancellation and a question each name the person, the actor, and the
 words the person used. An actor cannot confirm a proposal without a reference. The actor's name is read
 from the token, so a program cannot claim to be another.
 
+## An acting service, under a builder's leave
+
+A service of the same ankka installation can read the core for a builder who is not there: an assistant
+that reports how a change went after the meeting has ended. It is called an **acting service**, and it
+calls under a **leave**: what a person gives one service, at the platform, so that it may read as them for
+a while. The person can end a leave at any time.
+
+An acting service never holds the builder's own token. The platform gives it a short-lived **leave token**
+that names the person and the service, and checks, on every call, that the service it names is the one
+calling. So a leave token is worth nothing to any other program, and nothing at the core's public address.
+The core admits it only if the operator listed the service in `FORGE_ACTING_SERVICES`. By default none is.
+
+A leave only reads. It opens what the person can read, their conversations and no one else's, and refuses
+everything that changes something: confirming or discarding a proposal, cancelling a change, beginning a
+conversation, asking in one. An actor and an acting service are listed apart, and neither list admits the
+other.
+
+A leave token says nothing about roles, so the core asks the identity provider whether the person may sign
+in and holds the builder role, and uses the answer for a minute. When it cannot ask, it refuses the leave:
+an older answer never stands in for a new one. The page and actors do not depend on this.
+
 ## How the application checks an application user
 
 Every request to the application from outside carries a bearer token for a person. The platform
@@ -130,5 +151,7 @@ deliberately written to defeat it from inside the same process.
 ## A withdrawn role
 
 A role withdrawn in the identity provider stops being honoured when the person's current token
-expires, within five minutes: the life of one access token. When the identity provider changes its
+expires, within five minutes: the life of one access token. Under a leave, a new call is refused within a
+minute of the withdrawal; a change's stream lasts until its leave token expires, so nothing is honoured past
+about six minutes. When the identity provider changes its
 keys, the platform beside the application fetches the new ones the first time a token needs them.

@@ -15,6 +15,11 @@ A program can follow a change without asking again and again: `GET /api/changes/
 and sends each stage, each step and the outcome as they are recorded. See
 [The core's HTTP API](../reference/core-api.md#a-change-as-a-stream).
 
+A service that follows under a builder's leave has a leave token good for five minutes, and most changes
+take longer. When the stream ends with no `outcome` event, take a new leave token and follow again with
+`?after=<n>`, `n` being the last step received; repeat until the outcome arrives. No step is missed or
+sent twice. If the builder role was withdrawn meanwhile, following again is refused.
+
 ## What each step says
 
 Each step has a time, a one-line summary and, where one exists, a link:

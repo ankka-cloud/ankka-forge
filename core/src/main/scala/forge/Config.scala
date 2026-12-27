@@ -34,7 +34,9 @@ final case class Config(
     serviceTls: Option[Path],
     coreService: String,
     /** The programs that may call the core for a builder, by the identity provider's client id. */
-    actors: Set[String] = Set.empty
+    actors: Set[String] = Set.empty,
+    /** The services that may read the core for a builder, under a leave the builder gave them. */
+    actingServices: Set[ActingServiceName] = Set.empty
 ):
   /** The proving copy's service name, for this epoch. */
   def provingService: String = s"$application-proving-$provingEpoch"
@@ -59,6 +61,17 @@ final case class OidcConfig(
     clientId: String,
     clientSecret: String
 )
+
+/** A service of the installation, as the platform names it: its project and its name. */
+final case class ActingServiceName(project: String, service: String):
+  override def toString: String = s"$project/$service"
+
+object ActingServiceName:
+  private val Part = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+
+  def parse(text: String): Option[ActingServiceName] = text.split("/", -1) match
+    case Array(project, service) if project.matches(Part) && service.matches(Part) => Some(ActingServiceName(project, service))
+    case _                                                                          => None
 
 final case class Models(builder: String, conversation: String, judge: String)
 
@@ -117,6 +130,9 @@ object Config:
         Option(runtime.getString("ankka.tls.service-directory")).filter(_.nonEmpty).map(Paths.get(_))
       else None
 
+    def listed(name: String): Vector[String] =
+      optional(name).toVector.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty)
+
     val config = Config(
       project = required("FORGE_PROJECT"),
       application = optional("FORGE_APPLICATION").getOrElse("application"),
@@ -166,7 +182,12 @@ object Config:
       waitRollout = int("FORGE_WAIT_ROLLOUT_MINUTES", 8).minutes,
       serviceTls = serviceTls,
       coreService = optional("FORGE_CORE_SERVICE").getOrElse("forge"),
-      actors = optional("FORGE_ACTORS").toVector.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty).toSet
+      actors = listed("FORGE_ACTORS").toSet,
+      actingServices = listed("FORGE_ACTING_SERVICES").flatMap { entry =>
+        val named = ActingServiceName.parse(entry)
+        if named.isEmpty then missing += s"FORGE_ACTING_SERVICES names '$entry', which is not a <project>/<service>"
+        named
+      }.toSet
     )
     if config.project.nonEmpty && !config.project.matches("[a-z]([-a-z0-9]*[a-z0-9])?") then
       missing += s"FORGE_PROJECT '${config.project}' is not a project id"

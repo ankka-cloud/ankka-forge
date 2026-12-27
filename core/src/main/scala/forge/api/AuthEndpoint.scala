@@ -2,7 +2,7 @@ package forge.api
 
 import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import ankka.core.{Codecs, EntityId}
-import ankka.http.{Acl, Caller, EndpointClients, HttpEndpoint, HttpProblem, Respond}
+import ankka.http.{Acl, AuthDecision, Caller, EndpointClients, HttpEndpoint, HttpProblem, Principal, Respond}
 import forge.Wiring
 import forge.access.{Oidc, OidcFailure, Sessions}
 import forge.application.{Established, InstanceEntity, PendingSignIn, SessionEntity}
@@ -17,6 +17,19 @@ object AuthWire:
 /** Who may reach the core: the installation's gateway, and, off a cluster, this machine. */
 object CoreAccess:
   val acl: Acl = Acl.AllowIf(r => r.caller == Caller.Gateway || r.caller == Caller.Local)
+
+  /**
+   * Who may reach the API: as above, and a service acting for a person under a leave. Admitting it by
+   * who the person is, not as the service it is, is what has the platform hold it to a leave that
+   * only reads: it refuses every route but a `GET` before a handler runs (spec 004, research.md R2).
+   */
+  val api: Acl = Acl.anyOf(
+    acl,
+    Acl.Authenticate(_.leave match
+      case Some(leave) => AuthDecision.Allow(Principal(leave.subject, leave.name))
+      case None        => AuthDecision.Unauthenticated("realm=\"ankka-forge\"")
+    )
+  )
 
 /** Sign-in through the installation's identity provider (contracts/core-api.md, "Sign-in"). */
 final class AuthEndpoint(clients: EndpointClients) extends HttpEndpoint("/auth"):
