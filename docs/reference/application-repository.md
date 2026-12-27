@@ -140,7 +140,7 @@ under `/_forge/call` it answers `GET /_forge/spec`:
 ```json
 {
   "template": "2",
-  "sdk": "0.22.0",
+  "sdk": "0.23.0",
   "routes": [ { "method": "GET", "path": "/items/{itemId}", "streaming": false, "changes": false } ],
   "components": [ { "id": "item", "kind": "event-sourced-entity" } ],
   "topics": { "consumes": ["proving.3.deliveries"], "produces": ["proving.3.shipments"] }

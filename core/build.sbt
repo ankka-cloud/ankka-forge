@@ -7,7 +7,7 @@
 //
 // There is no `version` here: sbt-dynver derives it from the nearest tag (`v0.1.0` is 0.1.0; a commit
 // past it, or a tree with a changed file, is a -SNAPSHOT).
-val ankkaVersion = "0.22.0"
+val ankkaVersion = "0.23.0"
 
 lazy val root = project
   .in(file("."))

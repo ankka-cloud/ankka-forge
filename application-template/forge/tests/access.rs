@@ -28,6 +28,7 @@ fn principal(roles: &[&str]) -> Principal {
         roles: roles.iter().map(|r| (*r).to_string()).collect(),
         claims: BTreeMap::new(),
         issuer: Some(USERS.to_string()),
+        acting: None,
     }
 }
 

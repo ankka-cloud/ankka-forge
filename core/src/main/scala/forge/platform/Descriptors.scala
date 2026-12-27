@@ -14,8 +14,8 @@ import forge.access.Oidc
  */
 object Descriptors:
 
-  /** The protocol the template's SDK speaks (ankka 0.22.0). */
-  val Protocol = "1.24"
+  /** The protocol the template's SDK speaks (ankka 0.23.0). */
+  val Protocol = "1.25"
 
   /** The name the application gives the installation's identity provider (forge/src/access.rs). */
   val Users = "users"
