@@ -54,8 +54,8 @@ object ApiWire:
 /**
  * The routes the page, an actor and an acting service call (contracts/core-api.md). Every one needs
  * a builder, by session, by a listed actor's token or, to read alone, by a leave given to a listed
- * acting service, decided in the handler (`Callers`); a `POST` on a session needs its CSRF value. Confirming a proposal is the only route that causes anything outside the
- * core to change (FR-014).
+ * acting service, decided in the handler (`Callers`); a `POST` on a session needs its CSRF value.
+ * Confirming a proposal is the only route that causes anything outside the core to change (FR-014).
  */
 final class ForgeApi(clients: EndpointClients) extends HttpEndpoint("/api"):
   import ApiWire.given

@@ -25,8 +25,11 @@ enum Standing:
 trait BuilderDirectory:
   def standing(subject: String): Standing
 
-  /** Whether the core can ask at all: a question about nobody, which only a caller that may ask gets an answer to. */
-  final def answers(): Standing = standing(BuilderDirectory.Nobody)
+  /**
+   * Why the core cannot ask, or `None` when it can. Asked with a question that is always answered,
+   * because "no such person" and "no such address" are both a 404.
+   */
+  def obstacle(): Option[Standing]
 
 object BuilderDirectory:
   /** How long an answer is used: a role withdrawn is refused, and one given is admitted, within this. */
@@ -38,8 +41,6 @@ object BuilderDirectory:
   /** The most people remembered at once. */
   val MostRemembered: Int = 1000
 
-  private[access] val Nobody = "00000000-0000-0000-0000-000000000000"
-
 /**
  * Asks the identity provider, as the core's own client, and remembers what it said for a minute
  * (specs/004-builder-under-a-leave/research.md, R5 and R6). A question that got no answer is never
@@ -48,6 +49,9 @@ object BuilderDirectory:
 final class IdentityProviderDirectory(oidc: Oidc, builderRole: String, clock: Clock) extends BuilderDirectory:
   import BuilderDirectory.*
   import Standing.*
+
+  /** What a core that may read people always gets an answer to. */
+  private val Always = "/users/count"
 
   private val log = LoggerFactory.getLogger(classOf[BuilderDirectory])
 
@@ -82,14 +86,22 @@ final class IdentityProviderDirectory(oidc: Oidc, builderRole: String, clock: Cl
         case open => open.join()
     }
 
+  def obstacle(): Option[Standing] =
+    Some(asking(answered(Always, retry = true)(_ => NotBuilder))).filter(s => s == Unreachable || s == NotAllowed)
+
   private def remembered(subject: String): Option[Standing] =
     Option(answers.get(subject)).filter(_.holds(clock.instant())).map(_.standing)
 
   private def asked(subject: String): Standing =
     // An answer is as old as its question.
-    val at = clock.instant()
+    val at     = clock.instant()
+    val answer = asking(ask(subject))
+    if answer != Unreachable then remember(subject, Remembered(answer, at))
+    answer
+
+  private def asking(question: => Standing): Standing =
     val answer =
-      try ask(subject, retry = true)
+      try question
       catch
         case failure: OidcFailure =>
           log.warn("could not ask the identity provider about roles: {}", failure.message)
@@ -98,32 +110,35 @@ final class IdentityProviderDirectory(oidc: Oidc, builderRole: String, clock: Cl
           log.warn("could not read the identity provider's answer about roles: {}", failure.getClass.getSimpleName)
           Unreachable
     if answer == NotAllowed then own = None
-    if answer != Unreachable then remember(subject, Remembered(answer, at))
     answer
 
-  private def ask(subject: String, retry: Boolean): Standing =
-    val path  = s"/users/${URLEncoder.encode(subject, UTF_8).replace("+", "%20")}"
-    val token = ownToken()
-    def answered(at: String)(read: String => Standing): Standing = oidc.ask(at, token) match
+  private def ask(subject: String): Standing =
+    val person = s"/users/${URLEncoder.encode(subject, UTF_8).replace("+", "%20")}"
+    answered(person, retry = true) { found =>
+      if !readFromString[Person](found).enabled then NotBuilder
+      else
+        answered(s"$person/role-mappings/realm/composite", retry = true) { held =>
+          if readFromString[Vector[Role]](held).exists(_.name == builderRole) then Builder else NotBuilder
+        }
+    }
+
+  private def answered(path: String, retry: Boolean)(read: String => Standing): Standing =
+    oidc.ask(path, ownToken()) match
       case (200, body) => read(body)
-      case (404, _)    => NotBuilder
+      case (404, _) if path == Always =>
+        log.warn("the identity provider has nothing at the address the core asks about roles")
+        Unreachable
+      case (404, _) => NotBuilder
       // A token taken before the provider restarted or changed its keys: once more, with a new one.
       case (401, _) if retry =>
         own = None
-        ask(subject, retry = false)
+        answered(path, retry = false)(read)
       case (status @ (401 | 403), _) =>
         log.warn("the identity provider does not let the core ask about roles ({})", status)
         NotAllowed
       case (status, _) =>
         log.warn("the identity provider answered {} about a person's roles", status)
         Unreachable
-    answered(path) { person =>
-      if !readFromString[Person](person).enabled then NotBuilder
-      else
-        answered(s"$path/role-mappings/realm/composite") { held =>
-          if readFromString[Vector[Role]](held).exists(_.name == builderRole) then Builder else NotBuilder
-        }
-    }
 
   private def ownToken(): Tokens =
     own.filter(_.expiresAt.minusSeconds(30).isAfter(clock.instant())).getOrElse {

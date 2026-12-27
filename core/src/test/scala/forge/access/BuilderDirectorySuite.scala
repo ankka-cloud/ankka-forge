@@ -73,12 +73,27 @@ class BuilderDirectorySuite extends munit.FunSuite:
   asking("a core that may not ask is told so, and asks again after a few seconds") { a =>
     a.identity.mayAsk = Some(false)
     assertEquals(a.of("carol"), Standing.NotAllowed)
-    assertEquals(a.directory.answers(), Standing.NotAllowed)
+    assertEquals(a.directory.obstacle(), Some(Standing.NotAllowed))
     a.identity.mayAsk = Some(true)
     assertEquals(a.of("carol"), Standing.NotAllowed)
     a.clock.pass(6)
     assertEquals(a.of("carol"), Standing.Builder)
-    assertEquals(a.directory.answers(), Standing.NotBuilder, "nobody is not a builder, but the question was answered")
+    assertEquals(a.directory.obstacle(), None)
+  }
+
+  asking("an identity provider that does not answer where the core asks is an obstacle, not an answer") { a =>
+    assertEquals(a.directory.obstacle(), None)
+    a.identity.instead = Some(404)
+    assertEquals(a.directory.obstacle(), Some(Standing.Unreachable))
+  }
+
+  test("an identity provider served under a path is asked under it") {
+    val identity = TestIdentity("/auth")
+    val clock    = Moving()
+    identity.roles("carol") = Set("forge-builder")
+    val oidc = Oidc(OidcConfig(identity.issuer, identity.backchannel, "ankka-forge", "forge-client-secret-value"), None, clock)
+    try assertEquals(IdentityProviderDirectory(oidc, "forge-builder", clock).standing("carol"), Standing.Builder)
+    finally identity.stop()
   }
 
   asking("a client with no service account may not ask") { a =>

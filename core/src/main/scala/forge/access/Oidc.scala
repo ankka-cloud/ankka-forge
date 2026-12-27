@@ -177,7 +177,10 @@ final class Oidc(config: OidcConfig, serviceTls: Option[Path], clock: Clock = Cl
 
   // ── asking about people ───────────────────────────────────────────────────
 
-  private val admin = s"${config.backchannel.stripSuffix("/")}/admin$realmPath"
+  // `/admin` goes before the realm, after any path the identity provider itself is served under.
+  private val admin =
+    val at = realmPath.lastIndexOf("/realms/").max(0)
+    s"${config.backchannel.stripSuffix("/")}${realmPath.take(at)}/admin${realmPath.drop(at)}"
 
   /** A token for the core itself, by its own client's service account. */
   def ownToken(): Tokens = tokenRequest(Oidc.AskWithin, "grant_type" -> "client_credentials")

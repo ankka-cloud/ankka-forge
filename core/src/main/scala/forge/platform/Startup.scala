@@ -37,11 +37,12 @@ object Startup:
     // Only where a leave could be served: the page and an actor work without it.
     if w.config.actingServices.nonEmpty then
       attempt("asking the identity provider about roles, which every leave needs") {
-        w.builders.answers() match
-          case Standing.NotAllowed =>
+        w.builders.obstacle() match
+          case Some(Standing.NotAllowed) =>
             throw OidcFailure(s"it refused. Turn on service accounts for the client ${w.config.oidc.clientId} and give its service account the role view-users of realm-management")
-          case Standing.Unreachable => throw OidcFailure("it did not answer")
-          case _                    => ()
+          case Some(_) =>
+            throw OidcFailure(s"it did not answer at ${w.config.oidc.backchannel}, where the core reaches it")
+          case None => ()
       }
     attempt("reaching GitHub")(w.github.repository(): Unit)
     attempt("reaching the control plane")(w.controlPlane.service(w.config.application): Unit)
