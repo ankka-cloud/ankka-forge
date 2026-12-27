@@ -50,6 +50,7 @@ never reads it.
 | `FORGE_BUILDER_ROLE` | `forge-builder` | The realm role that makes a person a builder |
 | `FORGE_APPLICATION_ROLE` | `forge-application-user` | The realm role that makes a person an application user |
 | `FORGE_ACTORS` | unset | The programs that may call the core for a builder with that builder's token: their client ids, separated by commas, each of letters, digits, `.`, `_` and `-`, at most 64. Unset: none. A name that is not a client id, or is the core's own client, stops the core at start |
+| `FORGE_ACTING_SERVICES` | unset | The services of the installation that may read the core for a builder, under a leave the builder gave them: `<project>/<service>`, separated by commas, each part of lower-case letters, digits and `-`, at most 63. Unset: none. An entry that is not a project and a service stops the core at start. Needs [a step at the identity provider](../deploy/identity-provider.md#6-an-acting-service-if-there-is-one) |
 | `FORGE_BROKER` | unset | Kafka bootstrap servers. Unset: nothing that needs topics is built |
 | `FORGE_MODEL_BUILDER` | `claude-opus-5-5` | The Builder agent's model |
 | `FORGE_MODEL_CONVERSATION` | `claude-opus-5-5` | The Conversation agent's model |

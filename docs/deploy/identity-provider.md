@@ -44,7 +44,8 @@ client of the realm is refused by the application.
 Under **Clients → Create client**:
 
 - Client ID `ankka-forge`, or another name with `FORGE_OIDC_CLIENT` set to match.
-- Client authentication **on** (confidential); standard flow **on**; everything else off.
+- Client authentication **on** (confidential); standard flow **on**; everything else off, unless step 6
+  applies.
 - Valid redirect URI `<FORGE_PUBLIC_URL>/auth/callback`; valid post-logout redirect URI
   `<FORGE_PUBLIC_URL>/`; web origin `<FORGE_PUBLIC_URL>`.
 - Under **Advanced → Proof Key for Code Exchange Code Challenge Method**: `S256`.
@@ -76,11 +77,32 @@ The person must hold `forge-builder`. The program's tokens are also good for cal
 the person holds `forge-application-user`. To shut an actor out, take it off the list and apply the core's
 descriptor again.
 
+## 6. An acting service, if there is one
+
+A service of the same ankka installation can read the core for a builder who gave it a leave. A leave
+token carries no roles, so the core must be able to ask this realm whether the person is a builder:
+
+- On the client `ankka-forge`, under **Settings → Capability config**, turn **Service accounts roles** on.
+- Under its **Service accounts roles → Assign role**, assign `view-users` of the client
+  `realm-management`.
+- Set `FORGE_ACTING_SERVICES` on the core to `<project>/<service>`, as the platform names the service;
+  separate several with commas.
+
+`view-users` is the narrowest role Keycloak has for this, and it lets the core's client read every person
+in the realm. The core asks two things, about the person who gave the leave and no one else: whether they
+may sign in, and which realm roles they hold, those held through a group included. The answer is kept in
+memory for a minute. Leave this step out when `FORGE_ACTING_SERVICES` is unset.
+
+Without it the core starts, says in its log and on its page that it could not ask about roles, and refuses
+every leave; the page and actors work as before. The service needs nothing in this realm: whether it may
+act for people is set at the platform. To shut it out, take it off the list and apply the core's
+descriptor again.
+
 ## How the core reaches it
 
 People's browsers and tokens use the public issuer, `FORGE_ISSUER`
 (`https://auth.<base domain>/realms/ankka`). The core itself reaches Keycloak inside the cluster, at
 `FORGE_OIDC_BACKCHANNEL` (by default `https://ankka-keycloak-service.ankka-auth.svc:8443`), to exchange
-codes and read the keys. It names the same address in the descriptors it applies to the application, so
+codes, read the keys and, for a leave, ask about a person's roles. It names the same address in the descriptors it applies to the application, so
 that the platform beside the application fetches the realm's public keys there too, trusting the
 installation's service authority, and follows a change of keys by itself.
