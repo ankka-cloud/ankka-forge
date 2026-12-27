@@ -177,3 +177,25 @@ numbers.
   files, and `docs/contributing/platform-upgrade.md` says what follows: every later change of such
   an instance fails until the new protected files are committed to its repository by hand. The
   pull request says so under its risks.
+- **A first full run was on the wrong release.** The build tool's server had not reloaded the
+  build, so the suites run after the upgrade ran on ankka 0.22.0. The compiler showed it when the
+  leave's types were missing. Everything below was run after a reload, with 0.23.0 on the class
+  path.
+- **A provider that hangs.** A request's own time limit ends with its headers, so a body that never
+  comes would hold a call for good. `Oidc` now bounds the whole answer, for sign-in as well.
+- **Calls that arrive together.** Calls about one person share the question already open, rather
+  than each waiting out a provider that does not answer.
+
+## What was verified
+
+On 2026-12-27, on ankka 0.23.0: all 29 core suites; every scenario the spec names has a test of its
+name (21 of 21); the checker, `0 findings`; the documentation build and check, no problems; the
+template's lint and tests, and the Builder's examples.
+
+Against a real Keycloak 26.7.4, before the code was written: the admin routes, the role
+`view-users`, a role held through a group, a disabled person, an unknown subject. The code itself
+has run only against the test identity provider, which answers as that Keycloak did.
+
+Not verified: the platform's comparison of the sender's certificate with the service a leave token
+names (the test kit names the sender by a header); a leave whose giver is not a member of the
+instance's organization; quickstart.md's "By hand" part, which needs an installation.

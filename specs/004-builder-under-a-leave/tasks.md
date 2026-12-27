@@ -108,7 +108,7 @@ written first and fail, then the implementation makes them pass.
 - [X] T016 [P] Update `docs/concepts/roles-and-access.md` (an acting service beside an actor; a role withdrawn under a leave: a minute for a new call, the leave token's life for an open stream; what happens when the identity provider cannot be asked) and `docs/reference/glossary.md` (platform, leave, leave token, acting service, as `GLOSSARY.md` defines them)
 - [X] T017 [P] Update `docs/deploy/identity-provider.md` and `deploy/identity-provider.md` with the hand step (service accounts on the core's client; `view-users` of `realm-management`; what it can read and what the core asks), and where an operator lists an acting service
 - [X] T018 Run `uv run --project tools/docs docs build` and `docs check`; commit the regenerated `plugin/skills/**/references/**`
-- [ ] T019 Run quickstart.md "By test" in full: every suite in `core/`, the checker (`0 findings`), the docs check; compare every scenario this spec names with its test's name; record in research.md what was verified and what could not be (the platform's comparison of the sender's certificate)
+- [X] T019 Run quickstart.md "By test" in full: every suite in `core/`, the checker (`0 findings`), the docs check; compare every scenario this spec names with its test's name; record in research.md what was verified and what could not be (the platform's comparison of the sender's certificate)
 
 ---
 
